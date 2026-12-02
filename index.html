@@ -1665,6 +1665,24 @@ function dayReset(){
   const today=new Date().toDateString();
   if(!S.lastDate||S.lastDate===today){S.lastDate=today;return;}
   const coreReached=(S.todayCoreXP||0)>=DAILY_CORE;
+  // Logros ocultos que dependen del cierre del día (h26, h28/h38, h32, h35)
+  const gap=Math.round((new Date(today)-new Date(S.lastDate))/864e5);
+  if(gap>=30) S.h_pendingReturn=true;            // vuelve tras 30+ días: se gana al marcar un hábito
+  S.silentDays=(coreReached&&!S.profileOpenedToday)?(S.silentDays||0)+1:0;
+  if(S.silentDays>=7) S.h_silent7=true;
+  S.profileOpenedToday=false;
+  if(S.firstMarkMin!=null){
+    const same=S.prevMarkMin!=null&&Math.abs(S.firstMarkMin-S.prevMarkMin)<=30;
+    S.sameHourDays=same?(S.sameHourDays||1)+1:1;
+    S.prevMarkMin=S.firstMarkMin;
+    if(S.sameHourDays>=7) S.h_sameHour7=true;
+  } else { S.sameHourDays=0; S.prevMarkMin=null; }
+  S.firstMarkMin=null;
+  if(coreReached&&S.streakLostAt){                // recuperó la racha a menos de 7 días de perderla
+    if((new Date(today)-new Date(S.streakLostAt))/864e5<=7){S.streakRecoveries=(S.streakRecoveries||0)+1;S.h_redemption=true;}
+    S.streakLostAt=null;
+  }
+  if(!coreReached&&(S.streak||0)>=3) S.streakLostAt=today;
   S.streak=coreReached?(S.streak||0)+1:0;
   S.totalDays=(S.totalDays||0)+1;
   if(!coreReached){
@@ -1905,6 +1923,10 @@ window.togH=function(id){
   const prevLv=getLv(S.totalXP).lv;
   if(!h.done){
     h.done=true;S.totalXP+=h.xp;S.catXP[h.cat]=(S.catXP[h.cat]||0)+h.xp;
+    const nowT=new Date(),hr=nowT.getHours();
+    if(hr<4) S.h_ghost=true;
+    if(S.firstMarkMin==null) S.firstMarkMin=hr*60+nowT.getMinutes();
+    if(S.h_pendingReturn){S.h_return30=true;S.h_pendingReturn=false;}
     S.todayXP=(S.todayXP||0)+h.xp;
     const prev=S.todayCoreXP||0;S.todayCoreXP=prev+Math.min(h.xp,Math.max(0,DAILY_CORE-prev));
     S.weekXP=(S.weekXP||0)+h.xp;S.weekHabits=(S.weekHabits||0)+1;
@@ -1992,7 +2014,7 @@ window.claimMission=function(id){
 };
 
 // ── Profile ──
-window.openProfile=function(){S.profileOpenCount=(S.profileOpenCount||0)+1;trackTimeAchievements();if(checkAchievements())scheduleSave();renderProfile();document.getElementById('profileOverlay').classList.remove('hidden');document.body.style.overflow='hidden';document.querySelector('#profileOverlay .profile-modal').focus({preventScroll:true});};
+window.openProfile=function(){S.profileOpenCount=(S.profileOpenCount||0)+1;S.profileOpenedToday=true;trackTimeAchievements();if(checkAchievements())scheduleSave();renderProfile();document.getElementById('profileOverlay').classList.remove('hidden');document.body.style.overflow='hidden';document.querySelector('#profileOverlay .profile-modal').focus({preventScroll:true});};
 window.closeProfile=function(){document.getElementById('profileOverlay').classList.add('hidden');document.body.style.overflow='';document.getElementById('profileBtn').focus({preventScroll:true});};
 
 window.saveName=function(){
@@ -2156,7 +2178,7 @@ const ACHIEVEMENTS = [
   {id:'h21', emoji:'🎨', name:'Creación pura',           hint:'"Creación pura"',              hidden:true, check:(S,now)=>(S.unlockedArchetypes||[]).includes('mental_creativo')&&(S.maxStreak||S.streak||0)>=30},
   {id:'h22', emoji:'🏗️', name:'El constructor eterno',   hint:'"El constructor eterno"',      hidden:true, check:(S,now)=>(S.unlockedArchetypes||[]).includes('habilidades_social')&&getLv(S.totalXP||0).lv>=74},
   {id:'h23', emoji:'🎭', name:'Arte sin forma',          hint:'"Arte sin forma"',             hidden:true, check:(S,now)=>(S.unlockedArchetypes||[]).includes('espiritual_creativo')&&CATS.every(c=>(S.catXP||{})[c.id]>0)},
-  {id:'h24', emoji:'☯️', name:'Zen absoluto',            hint:'"Zen absoluto"',               hidden:true, check:(S,now)=>(S.unlockedArchetypes||[]).includes('espiritual_habilidades')&&(S.h_zenPerfect||false)},
+  {id:'h24', emoji:'☯️', name:'Zen absoluto',            hint:'"Zen absoluto"',               hidden:true, check:(S,now)=>((S.unlockedArchetypes||[]).includes('espiritual_habilidades')||S.lockedArchetype==='espiritual_habilidades')&&(S.h_zenPerfect||false)},
   {id:'h25', emoji:'⚡', name:'El innovador imparable',  hint:'"El innovador imparable"',     hidden:true, check:(S,now)=>(S.unlockedArchetypes||[]).includes('habilidades_creativo')&&(S.weeklyMissionStreak||0)>=1},
   {id:'h26', emoji:'💀', name:'El que no se rinde',      hint:'"El que no se rinde"',         hidden:true, check:(S,now)=>(S.h_return30||false)},
   {id:'h27', emoji:'👻', name:'Fantasma',                hint:'"Fantasma"',                   hidden:true, check:(S,now)=>(S.h_ghost||false)},
@@ -2177,7 +2199,7 @@ const ACHIEVEMENTS = [
   {id:'h42', emoji:'🔒', name:'Silencio absoluto',       hint:'"Silencio absoluto"',          hidden:true, check:(S,now)=>false}, // impossible
   {id:'h43', emoji:'🏆', name:'La prueba definitiva',    hint:'"La prueba definitiva"',       hidden:true, check:(S,now)=>ACHIEVEMENTS.filter(a=>!a.hidden).every(a=>((S.achievements||{})[a.id]))},
   {id:'h44', emoji:'🎮', name:'Elegido del Sistema',     hint:'"El Sistema te eligió"',              hidden:true, check:(S,now)=>getRank(getLv(S.totalXP||0).lv).rank==='S'||['SS','SSS'].includes(getRank(getLv(S.totalXP||0).lv).rank)},
-  {id:'h45', emoji:'🌱', name:'Despertar del Cazador',           hint:'"Despertar del Cazador"',              hidden:true, check:(S,now)=>(S.totalDays||0)>=0&&(S.totalXP||0)>=0},
+  {id:'h45', emoji:'🌱', name:'Despertar del Cazador',           hint:'"Despertar del Cazador"',              hidden:true, check:(S,now)=>(S.totalXP||0)>0||S.habits.some(h=>h.done)},
   {id:'h46', emoji:'🪟', name:'Ventana del Sistema',           hint:'"Ventana del Sistema"',              hidden:true, check:(S,now)=>(S.h_midnight_profile||false)},
   {id:'h47', emoji:'⚔️', name:'El Cazador Despierto',            hint:'"El Cazador Despierto"',               hidden:true, check:(S,now)=>getLv(S.totalXP||0).lv>=37&&detectArchetype()&&(S.streak||0)>=7},
   {id:'h48', emoji:'👥', name:'Ejército de Sombras',             hint:'"Ejército de Sombras"',                hidden:true, check:(S,now)=>(S.h_shadowArmy||false)},
@@ -2257,6 +2279,8 @@ function trackDailyAchievements(){
   if(done.length===7) S.h_7habits=true;
   // 12 habits
   if(done.length>=12) S.h_dozen=true;
+  if(done.length>=10) S.h_marathon=true;
+  if(S.lockedArchetype==='espiritual_habilidades'&&done.length===S.habits.length&&S.habits.length>0) S.h_zenPerfect=true;
   // 3 exact categories
   if(doneCats.size===3) S.h_triple=true;
   // All habits done
@@ -2293,7 +2317,7 @@ const HIDDEN_DESC={h1:'Usa el Sistema antes de las 6 am',h2:'Usa el Sistema entr
   h25:'Innovador con una racha de misiones semanales',h29:'Abre tu perfil 10 veces',h30:'Cambia de filtro 20 veces',h31:'Reclama las 3 misiones de un día',
   h34:'Completa 4 categorías antes del mediodía',h36:'Nivel 20 sin perder ningún día',h37:'60 días de racha',h38:'Recupera tu racha 5 veces',
   h39:'Acumula 10,000 XP',h40:'Reclama 1,000 misiones',h41:'Llega al nivel 99',h43:'Desbloquea todos los logros visibles',h44:'Alcanza el Rango S',
-  h45:'Empieza tu camino en el Sistema',h46:'Abre tu perfil a medianoche',h47:'Nivel 37, arquetipo y 7 días de racha',
+  h45:'Marca tu primer hábito',h24:'Maestro Zen que completa todos sus hábitos un día',h26:'Vuelve a marcar un hábito tras 30 días sin entrar',h27:'Marca un hábito entre las 0:00 y las 4:00',h28:'Recupera tu racha a menos de 7 días de perderla',h32:'7 días seguidos cumpliendo la meta diaria sin abrir el perfil',h33:'Completa 10 hábitos o más en un día',h35:'Marca tu primer hábito a la misma hora (±30 min) 7 días seguidos',h46:'Abre tu perfil a medianoche',h47:'Nivel 37, arquetipo y 7 días de racha',
   h48:'Completa hábitos de las 6 categorías en un día',h49:'Ten 13 hábitos o más',h50:'Nivel 100, arquetipo y 30 días de racha'};
 function renderAchievements(){
   const visible=ACHIEVEMENTS.filter(a=>!a.hidden),hidden=ACHIEVEMENTS.filter(a=>a.hidden),got=S.achievements||{};
