@@ -1,5 +1,7 @@
-const CACHE='habitos-rpg-v19';
-const ASSETS=['./index.html','./manifest.json','./icon-192.png','./icon-512.png'];
+const CACHE='habitos-rpg-v23';
+const ASSETS=['./index.html','./portrait.js','./bitacora.js',
+  './img/hunter-t0.webp','./img/hunter-t1.webp','./img/hunter-t2.webp','./img/hunter-t3.webp','./img/hunter-t4.webp','./img/item-fisico.webp','./img/item-mental.webp','./img/item-espiritual.webp','./img/item-habilidades.webp','./img/item-social.webp','./img/item-creativo.webp','./img/corner-gear.webp','./img/corner-crest.webp',
+ './manifest.json','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>{
   e.waitUntil(caches.open(CACHE).then(async cache=>{
     await Promise.allSettled(ASSETS.map(url=>cache.add(url).catch(err=>console.warn('Cache miss:',url,err))));
