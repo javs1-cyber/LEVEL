@@ -137,8 +137,8 @@ body::before{
 .strk{font-size:10px;padding:1px 6px;background:rgba(245,166,35,.1);color:#f5a623;border-radius:99px;border:1px solid rgba(245,166,35,.25)}
 .check-btn{width:30px;height:30px;border-radius:50%;border:1.5px solid var(--border2);background:transparent;cursor:pointer;font-size:14px;color:var(--text3);transition:all .15s;flex-shrink:0}
 .check-btn.done{background:var(--red);border-color:var(--red);color:#fff}
-.del-btn{font-size:11px;color:var(--text3);background:transparent;border:none;cursor:pointer;padding:3px;opacity:.25;flex-shrink:0}
-.del-btn:hover{opacity:.8}
+.del-btn{font-size:15px;color:var(--text3);background:transparent;border:none;cursor:pointer;padding:8px;opacity:.6;flex-shrink:0}
+.del-btn:hover{opacity:1;color:var(--red)}
 .add-card{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:1.25rem;margin-bottom:1rem}
 .add-tag{font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.1em;margin-bottom:.9rem}
 .ar1{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
@@ -1260,7 +1260,8 @@ window.togH=function(id){
 
 window.delH=function(id){
   const h=S.habits.find(x=>x.id===id);
-  if(h&&h.done){
+  if(!h||!confirm('¿Eliminar "'+h.name+'"?'))return;
+  if(h.done){
     S.totalXP=Math.max(0,S.totalXP-h.xp);
     S.catXP[h.cat]=Math.max(0,(S.catXP[h.cat]||0)-h.xp);
     S.todayXP=Math.max(0,(S.todayXP||0)-h.xp);
