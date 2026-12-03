@@ -7,7 +7,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Rajdhani:wght@600;700&family=Inter:wght@400;500&display=swap" rel="stylesheet"/>
 <link rel="icon" type="image/x-icon" href="./favicon.ico"/>
 <link rel="shortcut icon" href="./favicon.ico"/>
-<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <title>Hábitos RPG</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -249,9 +249,6 @@ button:active{transform:scale(.98)}
   font-family:var(--f-ui);font-weight:700;font-size:20px;color:var(--neon-hi)}
 #profileBtnInner img{position:absolute;inset:2px;width:calc(100% - 4px)!important;height:calc(100% - 4px)!important;
   clip-path:polygon(7px 0,calc(100% - 7px) 0,100% 7px,100% calc(100% - 7px),calc(100% - 7px) 100%,7px 100%,0 calc(100% - 7px),0 7px)}
-.hero-main{display:grid;grid-template-columns:58% 1fr;align-items:center;gap:2px;margin-top:6px}
-#heroPortrait{width:calc(100% + 14px);aspect-ratio:1;margin-left:-14px}
-#heroPortrait svg{display:block;width:100%;height:100%}
 .status{text-align:left;padding:14px 10px 12px;min-width:0}
 .st-k{font-family:var(--f-ui);font-weight:600;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dust);line-height:1.2}
 .st-lv{display:flex;align-items:baseline;gap:8px}
@@ -736,9 +733,6 @@ button:active{transform:scale(.98)}
 .auth-switch b{font-weight:500;color:var(--neon-hi)}
 .auth-switch:focus-visible{outline:2px solid var(--neon-hi);outline-offset:-2px}
 .auth-loading{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px}
-.load-medal{width:144px;aspect-ratio:1}
-@media (prefers-reduced-motion:no-preference){.load-medal{animation:loadPulse 1.6s ease-in-out infinite}}
-@keyframes loadPulse{50%{opacity:.55;transform:scale(.97)}}
 /* ── Pieza 4, ronda 2 ── */
 /* subida de nivel: ventana sobre la mitad superior, con resplandor detrás */
 .banner{inset:0 0 auto 0;left:0;width:100%;display:flex;justify-content:center;padding:24px 16px 96px;transform:none;
@@ -780,7 +774,6 @@ button:active{transform:scale(.98)}
 .heatmap-cell.today::before{box-shadow:inset 0 0 0 2px var(--neon-hi),inset 0 0 0 4px var(--bg-deep)}
 /* carga: mismo marco que el acceso */
 .load-app{display:flex;flex-direction:column}
-.load-medal{width:200px;margin:56px auto 16px}
 .load-txt{text-align:center}
 /* contrato: vencimiento */
 .mlog-terms .wide{grid-column:1/-1;flex-direction:row;align-items:baseline;justify-content:space-between}
@@ -977,13 +970,147 @@ button:active{transform:scale(.98)}
 .hm-1{--f:color-mix(in oklch,var(--neon) 42%,black)}
 .hm-2{--f:color-mix(in oklch,var(--neon) 70%,black)}
 .mlog-card.done::after{background:color-mix(in oklch,var(--neon) 26%,black)}
+
+/* ══ v3: secciones con barra inferior, cazador de cuerpo completo, carga y animaciones ══ */
+body{padding-top:max(10px,env(safe-area-inset-top))}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.sec:not(.on){display:none}
+#mainApp{margin-bottom:calc(136px + env(safe-area-inset-bottom))} /* libra la barra y el botón de la Bitácora */
+/* barra de secciones: ventana recortada fija abajo; activa = relleno neón + filo superior brillante */
+#navbar{position:fixed;z-index:800;left:0;right:0;bottom:calc(8px + env(safe-area-inset-bottom));margin:0 auto;width:min(464px,calc(100% - 16px));
+  display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:6px}
+#navbar::after{background:linear-gradient(var(--panel),var(--panel)),var(--bg-deep)}
+.nv{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;text-decoration:none;
+  color:var(--dust);font-family:var(--f-ui);font-weight:700;font-size:12px;letter-spacing:.08em;text-transform:uppercase;-webkit-tap-highlight-color:transparent;
+  clip-path:polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px);transition:color .18s ease-out,background-color .18s ease-out}
+.nv svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.nv:focus-visible{outline-offset:-3px}
+.nv[aria-current]{color:var(--neon-hi);background:linear-gradient(180deg,color-mix(in srgb,var(--neon) 34%,transparent),color-mix(in srgb,var(--neon) 8%,transparent));
+  text-shadow:0 0 8px color-mix(in srgb,var(--neon) 70%,transparent)}
+.nv[aria-current] svg{filter:drop-shadow(0 0 4px var(--neon))}
+.nv[aria-current]::before{content:'';position:absolute;top:0;left:50%;width:28px;height:2px;margin-left:-14px;background:var(--neon-hi);box-shadow:0 0 8px var(--neon-hi),0 0 2px var(--neon)}
+body #btFab{bottom:calc(84px + env(safe-area-inset-bottom))}
+.ach-toast{bottom:calc(84px + env(safe-area-inset-bottom))}
+
+/* Cazador: figura de cuerpo completo sobre su círculo de runas; placa de estado debajo */
+#heroPortrait{position:relative;height:min(58svh,125vw,500px);margin:0 -10px}
+.lpb{position:relative;height:100%}
+.lpb-aura{position:absolute;left:50%;top:4%;width:62%;height:86%;margin-left:-31%;border-radius:50% 50% 42% 42%;transform-origin:50% 100%;opacity:var(--aura);filter:blur(10px);
+  background:radial-gradient(closest-side,color-mix(in srgb,var(--neon) 55%,transparent),color-mix(in srgb,var(--neon) 15%,transparent) 60%,transparent)}
+.lpb-float{position:absolute;left:50%;top:0;height:100%;aspect-ratio:2/3;translate:-50% 0}
+.lpb-fig{position:relative;height:100%;transform-origin:50% 93%}
+.lpb-svg{display:block;width:100%;height:100%}
+.lpb-eyes i{position:absolute;width:5%;aspect-ratio:1;translate:-50% -50%;border-radius:50%;mix-blend-mode:screen;
+  background:radial-gradient(closest-side,#fff,var(--neon-hi) 30%,color-mix(in srgb,var(--neon) 55%,transparent) 60%,transparent)}
+.lpb-plat{position:absolute;left:50%;top:93%;width:74%;aspect-ratio:1;translate:-50% -50%;mix-blend-mode:screen;transform:perspective(700px) rotateX(74deg) rotate(0deg)}
+.lpb-plat svg{display:block;width:100%;height:100%;filter:drop-shadow(0 0 3px var(--neon))}
+.lpb-embers{position:absolute;left:0;right:0;top:80%;height:14%;pointer-events:none;mix-blend-mode:screen}
+.lpb-embers i{position:absolute;bottom:0;width:3px;height:3px;border-radius:50%;background:var(--neon-hi);box-shadow:0 0 6px var(--neon);opacity:0}
+.lpb-item{position:absolute;width:22%;aspect-ratio:1;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--neon) 50%,transparent))}
+.lpb-item.i1{right:3%;top:42%}
+.lpb-item.i2{left:4%;top:18%;width:18%}
+.hero-main .status{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 16px;margin-top:4px;padding:14px 16px}
+.hero-main .st-lv{flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;padding-right:16px;border-right:1px solid color-mix(in srgb,var(--neon) 40%,transparent)}
+.st-info{min-width:0}
+.st-info .st-sep{margin:8px 0 6px}
+.st-next{grid-column:1/-1;margin-top:12px;padding-top:10px;border-top:1px solid color-mix(in srgb,var(--neon) 30%,transparent)}
+.st-next-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}
+.st-next-top b{font-family:var(--f-ui);font-weight:700;font-size:16px;line-height:1.2;color:var(--neon-hi);text-align:right;text-shadow:0 0 8px color-mix(in srgb,var(--neon) 55%,transparent)}
+.hero-main{margin-bottom:16px}
+
+/* Carga: anillos que giran en sentidos opuestos, cazador que aparece, línea de escaneo y barra indeterminada */
+.load-stage{position:relative;width:240px;aspect-ratio:1;margin:40px auto 4px}
+.load-medal{position:absolute;inset:20px}
+.load-ring{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:var(--neon);filter:drop-shadow(0 0 3px var(--neon))}
+.load-ring.r2{stroke:var(--neon-hi);opacity:.5;filter:none}
+.load-scan{position:absolute;inset:47px;border-radius:50%;overflow:hidden;mix-blend-mode:screen}
+.load-scan::before{content:'';position:absolute;left:0;right:0;top:0;height:40%;transform:translateY(-100%);opacity:0;
+  background:linear-gradient(transparent,color-mix(in srgb,var(--neon) 28%,transparent) 80%,var(--neon-hi) 97%,transparent)}
+.load-bar.xp-track{position:relative;width:200px;margin:20px auto 14px;clip-path:inset(-8px 0)}
+.load-bar i{position:absolute;top:0;bottom:0;left:0;width:40%;transform:translateX(75%);background:linear-gradient(90deg,transparent,var(--neon-lo) 30%,var(--neon) 85%,var(--neon-hi))}
+.load-bar i::after{content:'';position:absolute;right:-8px;top:-4px;bottom:-4px;width:16px;
+  background:radial-gradient(closest-side,#fff,var(--neon-hi) 35%,color-mix(in srgb,var(--neon) 40%,transparent) 65%,transparent)}
+.load-txt{min-height:16px;transition:opacity .18s ease-out}
+.load-txt.swap{opacity:0}
+
+/* Ambiente: brasas que suben (capas fijas, solo transform) y destello que recorre la franja de runas */
+.embers{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+.embers::before,.embers::after{content:'';position:absolute;left:0;right:0;top:0;height:calc(100% + 320px)}
+.embers::before{opacity:.35;background:radial-gradient(circle,var(--neon-hi) 0 1px,transparent 1.8px) 13px 40px/97px 160px,radial-gradient(circle,var(--neon) 0 1.3px,transparent 2.2px) 61px 120px/131px 320px}
+.embers::after{opacity:.25;background:radial-gradient(circle,var(--neon-hi) 0 1.4px,transparent 2.4px) 30px 200px/173px 320px,radial-gradient(circle,var(--neon) 0 .9px,transparent 1.6px) 90px 10px/71px 160px}
+.frame-strip i{position:absolute;inset:0 14px;overflow:hidden;-webkit-mask:var(--glyph-h) 0 0/120px 12px round no-repeat;mask:var(--glyph-h) 0 0/120px 12px round no-repeat}
+.frame-strip i::before{content:'';position:absolute;top:0;bottom:0;left:0;width:25%;transform:translateX(-100%);opacity:0;background:linear-gradient(90deg,transparent,var(--neon-hi),transparent)}
+
+/* Efectos de hábito marcado y misión reclamada (los inserta JS; la siguiente renderización los limpia) */
+.fx-sweep{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+.fx-sweep::before{content:'';position:absolute;top:0;bottom:0;left:0;width:45%;transform:translateX(-100%);
+  background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--neon) 45%,transparent),transparent)}
+.fx-xp{position:absolute;left:8px;top:-6px;z-index:2;pointer-events:none;opacity:0;font-family:var(--f-ui);font-weight:700;font-size:14px;
+  color:var(--neon-hi);font-variant-numeric:tabular-nums;text-shadow:0 0 8px var(--neon)}
+.mrow .fx-xp{left:auto;right:12px}
+.fx-flash{position:absolute;inset:-8px;z-index:-1;pointer-events:none;opacity:0;background:radial-gradient(closest-side,color-mix(in srgb,var(--neon-hi) 70%,transparent),transparent)}
+
+@media (prefers-reduced-motion:no-preference){
+  .sec.enter{animation:secIn .24s ease-out both}
+  .sec.enter>*{animation:winIn .3s ease-out both;animation-delay:calc(var(--i,0)*40ms)}
+  .sec.enter :is(.xp-fill,.sfill,.mpfill,.mlog-progress-fill,#coreBar,.sw-fill){animation:fillIn .7s ease-out .12s both}
+  :is(.xp-fill,.sfill,.mpfill,.mlog-progress-fill,#coreBar,.sw-fill)::after{animation:tipShim 2.4s ease-in-out infinite}
+  .embers::before{animation:drift 40s linear infinite}
+  .embers::after{animation:drift 64s linear infinite}
+  .frame-strip i::before{animation:runeShim 7s ease-in-out infinite}
+  .lpb-float{animation:bodyFloat 6s ease-in-out infinite}
+  .lpb-fig{animation:breathe 4.6s ease-in-out infinite}
+  .lpb-aura{animation:auraSway 7s ease-in-out infinite}
+  .lpb-eyes i{animation:eyePulse 3.2s ease-in-out infinite}
+  .lpb-plat{animation:platSpin 48s linear infinite}
+  .lpb-embers i{animation:emberUp 3.6s ease-out infinite}
+  .lpb-item{animation:itemBob 5.2s ease-in-out infinite}
+  .lpb-item.i2{animation-duration:6.1s;animation-delay:-2.6s}
+  .fx-pop .check-btn .ck{animation:ckPop .34s cubic-bezier(.3,1.7,.5,1)}
+  .fx-sweep::before{animation:sweep .6s ease-out both}
+  .fx-xp{animation:xpUp .9s ease-out both}
+  .fx-flash{animation:flash .6s ease-out both}
+  .load-ring.r1{animation:spin 14s linear infinite}
+  .load-ring.r2{animation:spin 22s linear infinite reverse}
+  #loadPortrait image{transform-box:fill-box;animation:hunterUp 1.1s ease-out both}
+  .load-scan::before{opacity:1;animation:scan 2.6s cubic-bezier(.45,0,.55,1) infinite}
+  .load-bar i{animation:loadSweep 1.5s cubic-bezier(.45,0,.55,1) infinite}
+}
+@media (prefers-reduced-motion:reduce){.embers,.lpb-embers{display:none}}
+@keyframes secIn{from{transform:translateX(var(--dx,0))}}
+@keyframes winIn{from{opacity:0;transform:translateY(8px)}}
+@keyframes fillIn{from{clip-path:inset(-8px 100% -8px 0)}to{clip-path:inset(-8px -12px -8px 0)}}
+@keyframes tipShim{50%{opacity:.65;transform:scale(.7)}}
+@keyframes drift{to{transform:translateY(-320px)}}
+@keyframes runeShim{0%{transform:translateX(-100%);opacity:1}55%,100%{transform:translateX(400%);opacity:1}}
+@keyframes bodyFloat{50%{transform:translateY(-3px)}}
+@keyframes breathe{50%{transform:scaleY(1.012)}}
+@keyframes auraSway{0%,100%{transform:skewX(-2deg) rotate(-1deg)}50%{transform:skewX(2deg) rotate(1deg) scale(1.03)}}
+@keyframes eyePulse{50%{opacity:.5;transform:scale(.75)}}
+@keyframes platSpin{to{transform:perspective(700px) rotateX(74deg) rotate(360deg)}}
+@keyframes emberUp{0%{transform:translateY(0);opacity:0}15%{opacity:.9}100%{transform:translate(6px,-150px);opacity:0}}
+@keyframes itemBob{50%{transform:translateY(-7px) rotate(4deg)}}
+@keyframes ckPop{0%{transform:scale(.55)}55%{transform:scale(1.18)}100%{transform:none}}
+@keyframes sweep{to{transform:translateX(330%)}}
+@keyframes xpUp{0%{opacity:0;transform:translateY(6px)}20%{opacity:1}100%{opacity:0;transform:translateY(-28px)}}
+@keyframes flash{0%{opacity:.9;transform:scale(.5)}100%{opacity:0;transform:scale(1.2)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes hunterUp{from{opacity:.3;transform:translateY(8px)}}
+@keyframes scan{to{transform:translateY(250%)}}
+@keyframes loadSweep{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+
+/* video en loop del cuerpo completo (portrait.js · VIDS) */
+.lpb-vid{position:absolute;inset:0;opacity:0;transition:opacity .6s ease-out;pointer-events:none;
+  -webkit-mask-image:radial-gradient(58% 58% at 50% 45%,#000 80%,transparent 100%);mask-image:radial-gradient(58% 58% at 50% 45%,#000 80%,transparent 100%)}
+.lpb-vid.on{opacity:1}
+.lpb-vid video{position:absolute;top:0;left:7.8125%;width:84.375%;height:100%;object-fit:cover;display:block}
 </style>
 </head>
 <body>
 
 <!-- AUTH SCREEN -->
 <div id="authScreen" class="app auth-app">
-  <span class="frame-strip" aria-hidden="true"></span><span class="frame-medal l" data-img="corner-gear" aria-hidden="true"></span><span class="frame-medal r" data-img="corner-crest" aria-hidden="true"></span>
+  <span class="frame-strip" aria-hidden="true"><i></i></span><span class="frame-medal l" data-img="corner-gear" aria-hidden="true"></span><span class="frame-medal r" data-img="corner-crest" aria-hidden="true"></span>
   <div class="hero-bar"><span></span><h1 class="brand">LEVEL</h1><span></span></div>
   <div class="brand-sub">Sistema de hábitos</div>
   <div class="auth-medal" id="authPortrait" role="img" aria-label="Tu cazador"></div>
@@ -1000,11 +1127,18 @@ button:active{transform:scale(.98)}
 
 <!-- LOADING -->
 <div id="loadingScreen" class="app auth-app load-app hidden" role="status">
-  <span class="frame-strip" aria-hidden="true"></span><span class="frame-medal l" data-img="corner-gear" aria-hidden="true"></span><span class="frame-medal r" data-img="corner-crest" aria-hidden="true"></span>
+  <span class="frame-strip" aria-hidden="true"><i></i></span><span class="frame-medal l" data-img="corner-gear" aria-hidden="true"></span><span class="frame-medal r" data-img="corner-crest" aria-hidden="true"></span>
   <div class="hero-bar"><span></span><div class="brand">LEVEL</div><span></span></div>
   <div class="brand-sub">Sistema de hábitos</div>
-  <div class="load-medal" id="loadPortrait" aria-hidden="true"></div>
-  <div class="lbl load-txt">Sincronizando tu progreso…</div>
+  <div class="load-stage" aria-hidden="true">
+    <div class="load-medal" id="loadPortrait"></div>
+    <svg class="load-ring r1" viewBox="0 0 200 200"><circle cx="100" cy="100" r="95" stroke-width="1.6" stroke-dasharray="46 14 6 14"/></svg>
+    <svg class="load-ring r2" viewBox="0 0 200 200"><circle cx="100" cy="100" r="88" stroke-width="4" stroke-dasharray="1 5.2"/></svg>
+    <span class="load-scan"></span>
+  </div>
+  <div class="xp-track load-bar" aria-hidden="true"><i></i></div>
+  <div class="lbl load-txt" id="loadTxt" aria-hidden="true">Sincronizando tu progreso…</div>
+  <span class="sr-only">Cargando tu progreso…</span>
 </div>
 
 <!-- MAIN APP -->
@@ -1014,7 +1148,8 @@ button:active{transform:scale(.98)}
   <feColorMatrix type="saturate" values="0" result="g"/><feFlood style="flood-color:var(--neon)" result="f"/>
   <feBlend mode="color" in="f" in2="g" result="b"/><feComposite in="b" in2="SourceAlpha" operator="in"/></filter></svg>
 
-<span class="frame-strip" aria-hidden="true"></span><span class="frame-medal l" data-img="corner-gear" aria-hidden="true"></span><span class="frame-medal r" data-img="corner-crest" aria-hidden="true"></span>
+<div class="embers" aria-hidden="true"></div>
+<span class="frame-strip" aria-hidden="true"><i></i></span><span class="frame-medal l" data-img="corner-gear" aria-hidden="true"></span><span class="frame-medal r" data-img="corner-crest" aria-hidden="true"></span>
 <header class="hero" id="hero">
   <div class="hero-bar">
     <span class="hero-sync"><span class="sync-dot synced" id="syncDot" role="status" title="Sincronizado" aria-label="Sincronizado"></span></span>
@@ -1022,19 +1157,6 @@ button:active{transform:scale(.98)}
     <button onclick="openProfile()" id="profileBtn" aria-label="Abrir perfil"><span id="profileBtnInner" class="win">?</span></button>
   </div>
   <div class="brand-sub">Sistema de hábitos</div>
-  <div class="hero-main">
-    <div id="heroPortrait" role="img" aria-label="Tu cazador"></div>
-    <div class="win status">
-      <div class="st-lv"><span class="st-k">Nivel</span><span id="lvNum">0</span></div>
-      <div class="st-sep"></div>
-      <div class="st-k">Título de nivel</div>
-      <span id="hTitle">Novato</span>
-      <div class="st-sep"></div>
-      <div class="st-k">Arquetipo</div>
-      <span id="archPlaque">Sin arquetipo</span>
-      <div id="archetypeBadge">Se revela en Nv&nbsp;10</div>
-    </div>
-  </div>
 </header>
 
 <div id="banner" class="banner" role="status" aria-live="polite" onclick="hideBanner()">
@@ -1083,6 +1205,28 @@ button:active{transform:scale(.98)}
   </div>
 </div>
 
+<main id="secs">
+<!-- Secciones: la barra inferior muestra una (clase .on); el DOM y los ID se conservan aunque estén ocultas -->
+<section class="sec" id="sec-cazador" data-sec="cazador" aria-label="Cazador">
+<div class="hero-main">
+  <div id="heroPortrait" role="img" aria-label="Tu cazador"></div>
+  <div class="win status">
+    <div class="st-lv"><span class="st-k">Nivel</span><span id="lvNum">0</span></div>
+    <div class="st-info">
+      <div class="st-k">Título de nivel</div>
+      <span id="hTitle">Novato</span>
+      <div class="st-sep"></div>
+      <div class="st-k">Arquetipo</div>
+      <span id="archPlaque">Sin arquetipo</span>
+      <div id="archetypeBadge">Se revela en Nv&nbsp;10</div>
+    </div>
+    <div class="st-next">
+      <div class="st-next-top"><span class="st-k" id="stageNextLbl">Próxima mejora en Nv 10</span><b id="stageNextName">Cuero</b></div>
+      <div class="xp-track"><div class="xp-fill" id="stageBar" style="width:0%"></div></div>
+    </div>
+  </div>
+</div>
+
 <div class="xp-card">
   <div class="xp-top"><span class="xp-tag">Progreso de nivel</span><span class="xp-nums"><b id="cUnits">0</b> / <span id="mUnits">59</span> XP · <span id="xpPct">0%</span></span></div>
   <div class="xp-track"><div class="xp-fill" id="xpF" style="width:0%"></div></div>
@@ -1099,7 +1243,9 @@ button:active{transform:scale(.98)}
     </div>
   </div>
 </div>
+</section>
 
+<section class="sec" id="sec-progreso" data-sec="progreso" aria-label="Progreso">
 <div class="two-col">
   <div class="card"><div class="card-tag">Mapa de habilidades</div><div class="radar-wrap"><svg id="radarSvg" viewBox="0 0 445 372" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Mapa de habilidades por categoría"></svg></div></div>
   <div class="card"><div class="card-tag">Estadísticas</div><div class="stat-rows" id="statRows"></div></div>
@@ -1135,6 +1281,12 @@ button:active{transform:scale(.98)}
     <span class="hm-key-today">Hoy</span>
   </div>
 </div>
+</section>
+
+<section class="sec" id="sec-habitos" data-sec="habitos" aria-label="Hábitos">
+<div class="tabs" id="tabsEl"></div>
+<div class="sec-lbl" id="listLbl">Todos los hábitos</div>
+<div class="hlist" id="hList"></div>
 
 <div class="missions-wrap">
   <div class="sec-head">
@@ -1143,10 +1295,6 @@ button:active{transform:scale(.98)}
   </div>
   <div class="missions-grid" id="missionsList"></div>
 </div>
-
-<div class="tabs" id="tabsEl"></div>
-<div class="sec-lbl" id="listLbl">Todos los hábitos</div>
-<div class="hlist" id="hList"></div>
 
 <div class="add-card">
   <div class="card-tag">Nuevo hábito</div>
@@ -1175,9 +1323,10 @@ button:active{transform:scale(.98)}
   <button class="add-btn" onclick="addH()">Agregar hábito</button>
   <div class="penalty-note">Los primeros <b>5 XP</b> del día protegen tu racha. Si no llegas a 5 XP, pierdes <b>0.5 XP</b> en cada categoría donde no completaste ningún hábito.</div>
 </div>
-
+</section>
 
 <!-- Registro de Misiones -->
+<section class="sec" id="sec-contratos" data-sec="contratos" aria-label="Contratos">
 <div class="mlog-section">
   <div class="mlog-header">
     <span class="micon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l3 3v15H6z"/><path d="M9 9h6M9 13h6M9 17h4"/></svg></span>
@@ -1188,6 +1337,16 @@ button:active{transform:scale(.98)}
   </div>
   <div class="mlog-cards" id="mlogCards"></div>
 </div>
+</section>
+</main>
+
+<!-- Barra de secciones -->
+<nav id="navbar" class="win" aria-label="Secciones">
+  <a class="nv" href="#cazador" data-sec="cazador"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3C8.2 3 6 6 6 9.8V13l-2 8h16l-2-8V9.8C18 6 15.8 3 12 3z"/><path d="M9.5 11.5h1.5M13 11.5h1.5"/></svg><span>Cazador</span></a>
+  <a class="nv" href="#habitos" data-sec="habitos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5l2 2 3.5-3.5M4 14l2 2 3.5-3.5M12.5 7h7.5M12.5 14.5h7.5M5 20.5h15"/></svg><span>Hábitos</span></a>
+  <a class="nv" href="#progreso" data-sec="progreso"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8.5 6.2-3.2 10.3H6.7L3.5 9.2z"/><path d="M12 8.5l4 3-1.6 4.5H9.2L8 11.5z"/></svg><span>Progreso</span></a>
+  <a class="nv" href="#contratos" data-sec="contratos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l3 3v15H6z"/><path d="M9 9h6M9 13h6M9 17h4"/></svg><span>Contratos</span></a>
+</nav>
 
 <!-- Create mission modal -->
 <div id="mlogModal" class="mlog-modal hidden" onclick="if(event.target===this)closeMlogModal()">
@@ -1498,19 +1657,77 @@ onAuthStateChanged(auth, async(user)=>{
   if(user){
     currentUser=user;
     document.getElementById('authScreen').classList.add('hidden');
-    document.getElementById('loadingScreen').classList.remove('hidden');
+    loadingOn(true);
     await loadFromFirebase(user.uid);
-    document.getElementById('loadingScreen').classList.add('hidden');
+    loadingOn(false);
     document.getElementById('mainApp').classList.remove('hidden');
+    showSec(curSec,true);
     const el=document.getElementById('userEmailLabel');
     if(el)el.textContent=user.email;
   } else {
     currentUser=null;
     document.getElementById('authScreen').classList.remove('hidden');
     document.getElementById('mainApp').classList.add('hidden');
-    document.getElementById('loadingScreen').classList.add('hidden');
+    loadingOn(false);
   }
 });
+
+// Carga: frases del Sistema que rotan (sin movimiento reducido)
+const RM=matchMedia('(prefers-reduced-motion: reduce)');
+const LOAD_LINES=['Sincronizando tu progreso…','Cargando tu cazador…','Calculando tu nivel…'];
+let loadTimer=null;
+function loadingOn(on){
+  document.getElementById('loadingScreen').classList.toggle('hidden',!on);
+  clearInterval(loadTimer);
+  const t=document.getElementById('loadTxt');t.textContent=LOAD_LINES[0];t.classList.remove('swap');
+  if(!on||RM.matches)return;
+  let i=0;
+  loadTimer=setInterval(()=>{t.classList.add('swap');setTimeout(()=>{t.textContent=LOAD_LINES[i=(i+1)%LOAD_LINES.length];t.classList.remove('swap');},180);},1700);
+}
+
+// ── Secciones (barra inferior): se ocultan con la clase .on; DOM e ID se conservan, render() sigue funcionando ──
+const SECS=['cazador','habitos','progreso','contratos'];
+let curSec=null,secTimer=null;
+function showSec(name,anim){
+  if(!SECS.includes(name))name='cazador';
+  const dir=SECS.indexOf(name)<SECS.indexOf(curSec)?-1:1;
+  curSec=name;
+  try{localStorage.setItem('level.sec',name);}catch(e){}
+  document.querySelectorAll('.sec').forEach(s=>{
+    const on=s.dataset.sec===name;
+    s.classList.toggle('on',on);s.classList.remove('enter');
+    if(on&&anim&&!RM.matches){s.style.setProperty('--dx',dir*16+'px');void s.offsetWidth;s.classList.add('enter');}
+  });
+  clearTimeout(secTimer);secTimer=setTimeout(()=>document.querySelectorAll('.sec.enter').forEach(s=>s.classList.remove('enter')),900);
+  document.querySelectorAll('#navbar .nv').forEach(a=>a.dataset.sec===name?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  if(anim)window.scrollTo(0,0);
+}
+document.querySelectorAll('.sec').forEach(s=>[...s.children].forEach((c,i)=>c.style.setProperty('--i',i)));
+document.getElementById('navbar').addEventListener('click',e=>{
+  const a=e.target.closest('.nv');if(!a)return;
+  e.preventDefault();history.replaceState(null,'','#'+a.dataset.sec);showSec(a.dataset.sec,true);
+});
+addEventListener('hashchange',()=>showSec(location.hash.slice(1),true));
+{let saved=null;try{saved=localStorage.getItem('level.sec');}catch(e){}
+ const h=location.hash.slice(1);showSec(SECS.includes(h)?h:saved,false);}
+
+// Cifras que suben contando (solo cuando aumentan; sin movimiento reducido se fijan al instante)
+function countUp(id,v,fmt){
+  const el=document.getElementById(id),from=parseFloat(el.dataset.v);
+  cancelAnimationFrame(el._raf);
+  if(typeof v!=='number'){el.textContent=v;delete el.dataset.v;return;}
+  el.dataset.v=v;
+  if(isNaN(from)||v<=from||RM.matches){el.textContent=fmt(v);return;}
+  const t0=performance.now(),d=500;
+  const step=t=>{const k=Math.min(1,(t-t0)/d);el.textContent=fmt(from+(v-from)*(1-(1-k)**3));if(k<1)el._raf=requestAnimationFrame(step);};
+  el._raf=requestAnimationFrame(step);
+}
+// Fila de hábito o misión: pop del check, barrido de brillo y «+N XP» que sube; misión: destello
+function fxRow(el,xp,burst){
+  const row=el&&el.closest('.hrow,.mrow');if(!row||RM.matches)return;
+  row.classList.add('fx-pop');
+  row.insertAdjacentHTML('beforeend',(burst?'<i class="fx-flash" aria-hidden="true"></i>':'')+'<i class="fx-sweep" aria-hidden="true"></i><span class="fx-xp" aria-hidden="true">+'+xp+' XP</span>');
+}
 
 // Enter key on auth
 document.getElementById('authPass').addEventListener('keydown',e=>{if(e.key==='Enter')window.doLogin();});
@@ -1733,7 +1950,7 @@ function renderHero(){
   const archName=getArchetypeLevelName(lv.lv);
   const displayTitle=archName || lv.t;
   document.getElementById('hTitle').textContent=displayTitle;
-  document.getElementById('lvNum').textContent=lv.lv;
+  countUp('lvNum',lv.lv,Math.round);
   const look=heroLook();
   const archBadge=document.getElementById('archetypeBadge');
   const plaque=document.getElementById('archPlaque');
@@ -1742,20 +1959,28 @@ function renderHero(){
   archBadge.classList.toggle('hidden',!!look.name);
   applyArchetypeColor(S.lockedArchetype);
   if(window.LevelPortrait){
-    document.getElementById('heroPortrait').innerHTML=LevelPortrait.svg({lv:lv.lv,cats:look.cats,color:look.color});
+    // cuerpo completo: solo se repinta si cambia escalón, objetos o color (no reinicia la animación en cada render)
+    const hp=document.getElementById('heroPortrait'),bk=LevelPortrait.bodyStage(lv.lv)+'|'+(lv.lv>=10?look.cats.join():'')+'|'+look.color;
+    if(hp.dataset.k!==bk){hp.dataset.k=bk;hp.innerHTML=LevelPortrait.body({lv:lv.lv,cats:look.cats,color:look.color});}
     document.querySelectorAll('.frame-medal').forEach(el=>{el.innerHTML=LevelPortrait.badge('img/'+el.dataset.img+'.webp',look.color);});
+    // próxima mejora de armadura (cada 10 niveles) y avance hacia ella
+    const st=LevelPortrait.bodyStage(lv.lv),last=st>=9;
+    document.getElementById('stageNextLbl').textContent=last?'Armadura máxima':'Próxima mejora en Nv '+(st+1)*10+':';
+    document.getElementById('stageNextName').textContent=LevelPortrait.STAGES[last?9:st+1];
+    document.getElementById('stageBar').style.width=(last?100:Math.min(100,Math.round((lv.lv-st*10+pct/100)*10)))+'%';
   }
   // XP dentro del nivel actual contra el tramo del nivel: cifras, % y barra cuentan lo mismo
-  document.getElementById('cUnits').textContent=lv.lv>=100?'MAX':Math.round((S.totalXP-lv.prev)*10)/10;
+  const r1=v=>Math.round(v*10)/10;
+  countUp('cUnits',lv.lv>=100?'MAX':r1(S.totalXP-lv.prev),r1);
   document.getElementById('mUnits').textContent=lv.lv>=100?'MAX':Math.round((lv.next-lv.prev)*10)/10;
-  document.getElementById('xpTotal').textContent=Math.round(S.totalXP*10)/10;
+  countUp('xpTotal',r1(S.totalXP),r1);
   document.getElementById('xpF').style.width=pct+'%';
   document.getElementById('xpFrom').textContent=lv.lv;
   document.getElementById('xpTo').textContent=Math.min(100,lv.lv+1);
   document.getElementById('xpPct').textContent=pct+'%';
   const gm=globalMult();
-  document.getElementById('mTotal').textContent=gm.toFixed(1)+'x';
-  document.getElementById('mYear').textContent=(gm/6).toFixed(2)+'x';
+  countUp('mTotal',gm,v=>v.toFixed(1)+'x');
+  countUp('mYear',gm/6,v=>v.toFixed(2)+'x');
 }
 
 function renderMini(){
@@ -1901,7 +2126,7 @@ function renderMissions(){
     const end=ready?`<button class="mclaim-btn" onclick="claimMission('${m.id}')">¡Reclamar!</button>`
       :claimed?`<span class="mcheck done" role="img" aria-label="Reclamada">${UI_ICON.check}</span>`
       :'';
-    return`<div class="mrow${claimed?' mdone':''}${ready?' mready':''}">
+    return`<div class="mrow${claimed?' mdone':''}${ready?' mready':''}" data-m="${m.id}">
       <span class="micon" aria-hidden="true">${icon}</span>
       <div class="minfo">
         <div class="mname">${m.name}</div>
@@ -1954,6 +2179,7 @@ window.togH=function(id){
   trackTimeAchievements();trackDailyAchievements();
   if(checkAchievements())scheduleSave();
   render();
+  if(h.done)fxRow(document.querySelector('.check-btn[onclick="togH('+id+')"]'),h.xp);
 };
 
 window.delH=function(id){
@@ -2011,6 +2237,7 @@ window.claimMission=function(id){
   scheduleSave();
   if(checkAchievements())scheduleSave();
   render();
+  fxRow(document.querySelector('.mrow[data-m="'+id+'"]'),m.xp,true);
 };
 
 // ── Profile ──

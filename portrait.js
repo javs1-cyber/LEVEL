@@ -4,7 +4,9 @@
    Un mapa de degradado (luminancia → negro · tono del arquetipo · blanco) la tiñe: todo queda en la familia del
    tono, los negros siguen negros y la luz de borde sube un poco.
    Alrededor: doble anillo neón, trazos de circuito y los 2 objetos de categoría (también pintados y teñidos).
-   badge(src,color): imagen pintada suelta teñida igual (medallones de esquina del marco). */
+   badge(src,color): imagen pintada suelta teñida igual (medallones de esquina del marco).
+   body({lv, cats, color}) → cadena HTML con el cazador de cuerpo completo (img/body-t{0..9}.webp) y sus capas animables.
+   bodyStage(lv) → 0..9 · STAGES = nombres de mejora · EYES = posición de los ojos por escalón (ajustable). */
 (function(){
   const DEF='#9d6bff',BG=[29,29,37],DEEP=[21,21,27];
   let uid=0;
@@ -83,5 +85,53 @@
     return s+'</svg>';
   }
 
-  window.LevelPortrait={tierFor,svg,badge};
+  // ── Cuerpo completo (sección Cazador): img/body-t{0..9}.webp, 2:3, un escalón cada 10 niveles (Nv 90–100 → t9).
+  //    Capas en HTML para que el CSS de la app las anime: aura · figura (respira) con brillo de ojos · plataforma de runas · brasas · objetos ──
+  const bodyStage=lv=>Math.max(0,Math.min(9,Math.floor((lv|0)/10)));
+  const STAGES=['Harapos','Cuero','Hombreras','Cota de malla','Peto de acero','Capa del cazador','Armadura completa','Yelmo astado','Runas despiertas','Aura soberana'];
+  // Ojos por escalón, en % de la caja de la figura (2:3): [x ojo izq., x ojo der., y]. Ajustar al repintar body-t*.webp.
+  const EYES=[[46.6,53.0,12.4],[46.4,53.0,12.4],[46.3,52.8,12.3],[46.4,52.9,12.3],[46.5,52.8,12.4],
+              [46.1,53.0,12.6],[46.3,52.8,12.5],[46.5,52.8,14.9],[46.5,52.9,14.9],[46.5,52.8,14.9]]; // medidos en img/body-t*.webp
+  const EMBERS=[[38,0],[47,-1.4],[55,-2.6],[62,-.7],[43,-3.3],[58,-2]]; // [x %, retraso s]
+  // Escalones con video en loop (Gemini/Veo, 9:16, la pintura ajustada a lo alto): va encima de la imagen,
+  // con el mismo filtro de tinte, y solo aparece cuando ya está reproduciendo (si falla queda la imagen).
+  const VIDS=[0];
+  const vid=(t,id)=>VIDS.includes(t)&&!matchMedia('(prefers-reduced-motion: reduce)').matches?
+    '<span class="lpb-vid"><video src="img/body-t'+t+'.mp4" autoplay loop muted playsinline preload="auto" aria-hidden="true" '+
+    'style="filter:url(#'+id+'h)" onplaying="this.parentNode.classList.add(\'on\')"></video></span>':'';
+  function body(o){
+    o=o||{};
+    const lv=o.lv|0,t=bodyStage(lv),C=rgb(o.color||DEF),cats=(o.cats||[]).filter(c=>ITEMS[c]),e=EYES[t]||EYES[0];
+    const id='lb'+(++uid),neon='rgb('+C.join(',')+')',hi=mix(C,[255,255,255],.45);
+    // figura teñida con el mismo filtro de croma del medallón; el fondo carbón de la pintura se funde con un borde elíptico suave
+    const fig='<svg class="lpb-svg" viewBox="0 0 200 300" aria-hidden="true" focusable="false"><defs>'+
+      '<filter id="'+id+'h" color-interpolation-filters="sRGB">'+tintM(C)+'</filter>'+
+      '<radialGradient id="'+id+'f" cx=".5" cy=".45" r=".58"><stop offset=".8" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient>'+
+      '<mask id="'+id+'m"><rect width="200" height="300" fill="url(#'+id+'f)"/></mask></defs>'+
+      '<image href="img/body-t'+t+'.webp" width="200" height="300" preserveAspectRatio="xMidYMid slice" mask="url(#'+id+'m)" filter="url(#'+id+'h)"/></svg>';
+    // plataforma: círculo de runas visto desde arriba (el CSS lo inclina y lo gira)
+    const plat='<svg viewBox="0 0 200 200" aria-hidden="true" focusable="false"><g fill="none" stroke="'+neon+'">'+
+      '<circle cx="100" cy="100" r="96" stroke-width="1.2"/><circle cx="100" cy="100" r="88" stroke-width="5" stroke-dasharray="1 6" stroke="'+hi+'"/>'+
+      '<circle cx="100" cy="100" r="80" stroke-width=".8"/><path d="M100 22L167.5 139H32.5zM100 178L32.5 61h135z" stroke-width=".8"/>'+
+      '<circle cx="100" cy="100" r="44" stroke-width="2.5" stroke-dasharray="2 5"/></g>'+
+      '<circle cx="100" cy="100" r="60" fill="'+neon+'" opacity=".18"/></svg>';
+    let s='<div class="lpb" data-t="'+t+'" style="--aura:'+(.3+t*.06).toFixed(2)+'">'+
+      '<span class="lpb-aura"></span>'+
+      '<div class="lpb-float"><div class="lpb-fig">'+fig+
+        vid(t,id)+
+        '<span class="lpb-eyes"><i style="left:'+e[0]+'%;top:'+e[2]+'%"></i><i style="left:'+e[1]+'%;top:'+e[2]+'%"></i></span></div></div>'+
+      '<span class="lpb-plat">'+plat+'</span>'+
+      '<span class="lpb-embers">'+EMBERS.map(([x,d])=>'<i style="left:'+x+'%;animation-delay:'+d+'s"></i>').join('')+'</span>';
+    // objetos de categoría (solo con arquetipo, como en el medallón): primario a la derecha, secundario arriba a la izquierda
+    if(lv>=10&&cats.length){
+      const item=(k,cls)=>'<svg class="lpb-item '+cls+'" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><defs>'+tintFilter(id+cls,C,true)+
+        '<radialGradient id="'+id+cls+'k"><stop offset="0" stop-color="#0b0b10" stop-opacity=".9"/><stop offset=".65" stop-color="#0b0b10" stop-opacity=".7"/><stop offset="1" stop-color="#0b0b10" stop-opacity="0"/></radialGradient></defs>'+
+        '<circle cx="50" cy="50" r="50" fill="url(#'+id+cls+'k)"/><image href="img/item-'+k+'.webp" x="6" y="6" width="88" height="88" filter="url(#'+id+cls+')"/></svg>';
+      s+=item(cats[0],'i1');
+      if(cats[1])s+=item(cats[1],'i2');
+    }
+    return s+'</div>';
+  }
+
+  window.LevelPortrait={tierFor,svg,badge,body,bodyStage,STAGES,EYES};
 })();
