@@ -2,7 +2,7 @@
 // Módulo aparte para no tocar index.html. Se carga DESPUÉS del módulo principal:
 //   <script type="module" src="./bitacora.js"></script>
 // Los datos viven fuera de users/{uid} porque la app guarda ese doc completo y pisaría lo que escriba Claude:
-//   users/{uid}/checkins/{AAAA-MM-DD}   y   users/{uid}/bitacora/{libros|podcasts|roadmap}
+//   users/{uid}/checkins/{AAAA-MM-DD}   y   users/{uid}/bitacora/{objetivos|libros|podcasts|roadmap}
 // Claude lee y escribe lo mismo con ~/.claude/skills/buenos-dias/nivel.py (mismas llaves que PREGUNTAS).
 import { getApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
@@ -22,7 +22,7 @@ const ROT = [
   { r: "B", area: "Creadores", pod: "The Colin and Samir Show" },
   { r: "C", area: "IA", pod: "The AI Daily Brief" },
 ];
-const TABS = [["hoy", "Hoy"], ["libros", "Libros"], ["podcasts", "Podcasts"], ["roadmap", "Roadmap"]];
+const TABS = [["hoy", "Hoy"], ["objetivos", "Objetivos"], ["libros", "Libros"], ["podcasts", "Podcasts"], ["roadmap", "Roadmap"]];
 
 let db, uid = null, tab = "hoy", dia = 0, cache = {}, borrar = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -127,6 +127,26 @@ async function vistaPodcasts(el) {
       ${x.idea ? `<div class="bt-idea">💡 ${esc(x.idea)}</div>` : ""}</div></div>`).join("")}`;
 }
 
+// ── Objetivos ──
+// users/{uid}/bitacora/objetivos: un campo por periodo («sem-AAAA-MM-DD» o «mes-AAAA-MM») = {id, tipo, desde, hasta, reto?, items: [{area, texto, done}]}.
+// Un campo por periodo para que Claude cargue semanas futuras sin pisar las casillas de la actual. La vista elige el periodo de hoy.
+const vigente = (o, tipo) => Object.values(o).find(p => p?.tipo === tipo && p.desde <= fecha() && fecha() <= p.hasta);
+function periodo(p, titulo) {
+  if (!p) return "";
+  const items = p.items || [], n = items.filter(x => x.done).length;
+  return `<h3 class="bt-plate">${titulo} · ${n}/${items.length}</h3>
+    <div class="bt-panel"><span class="bt-sub">${corta(p.desde)} → ${corta(p.hasta)}</span><div class="bt-bar"><i style="width:${n / (items.length || 1) * 100}%"></i></div>
+      ${p.reto ? `<span class="bt-legend" style="margin:8px 0 0">Reto del mes</span><b>${esc(p.reto)}</b>` : ""}</div>
+    ${items.map((x, i) => `<label class="bt-panel bt-hito${x.done ? " done" : ""}">
+      <input type="checkbox" data-obj="${esc(p.id)}|${i}"${x.done ? " checked" : ""}>
+      <span><span class="bt-sub">${esc(x.area)}</span> ${esc(x.texto)}</span></label>`).join("")}`;
+}
+async function vistaObjetivos(el) {
+  const o = await leer("objetivos"), sem = vigente(o, "semana"), mes = vigente(o, "mes");
+  el.innerHTML = sem || mes ? periodo(sem, "Esta semana") + periodo(mes, "Este mes")
+    : `<p class="bt-sub">Todavía no hay objetivos para estas fechas. Claude los carga en la revisión del domingo.</p>`;
+}
+
 // ── Roadmap ──
 async function vistaRoadmap(el) {
   const [r, lib, pod] = await Promise.all([leer("roadmap"), leer("libros"), leer("podcasts")]);
@@ -155,7 +175,7 @@ async function vistaRoadmap(el) {
 }
 
 // ── Pantalla ──
-const VISTAS = { hoy: vistaHoy, libros: vistaLibros, podcasts: vistaPodcasts, roadmap: vistaRoadmap };
+const VISTAS = { hoy: vistaHoy, objetivos: vistaObjetivos, libros: vistaLibros, podcasts: vistaPodcasts, roadmap: vistaRoadmap };
 async function pintar() {
   $("#btTabs").innerHTML = TABS.map(([k, t]) => `<button class="bt-chip${tab === k ? " on" : ""}" data-tab="${k}" aria-pressed="${tab === k}">${t}</button>`).join("");
   const el = $("#btBody");
@@ -170,7 +190,12 @@ const abrir = () => { $("#bt").classList.remove("hidden"); document.body.style.o
 const cerrar = () => { $("#bt").classList.add("hidden"); document.body.style.overflow = ""; };
 
 async function onClick(e) {
-  const b = e.target.closest("button, input[data-hito]"); if (!b) return;
+  const b = e.target.closest("button, input[data-hito], input[data-obj]"); if (!b) return;
+  if (b.dataset.obj) {
+    const [pid, i] = b.dataset.obj.split("|"), done = b.checked;
+    await cambiar("objetivos", d => { const x = d[pid]?.items?.[Number(i)]; if (x) x.done = done; });
+    return pintar();
+  }
   if (b.dataset.tab) { tab = b.dataset.tab; borrar = null; return pintar(); }
   if (b.dataset.dia) { dia = Number(b.dataset.dia); return pintar(); }
   if (b.dataset.libro) {
