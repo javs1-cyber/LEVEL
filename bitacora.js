@@ -37,12 +37,12 @@ async function leer(name) {
   const s = await getDoc(ref(name));
   return (cache[name] = s.exists() ? s.data() : {});
 }
-async function cambiar(name, fn) { // leer-modificar-escribir en transacción: Claude puede escribir el mismo doc
+async function cambiar(name, fn, r = ref(name)) { // leer-modificar-escribir en transacción: Claude puede escribir el mismo doc
   await runTransaction(db, async t => {
-    const s = await t.get(ref(name));
+    const s = await t.get(r);
     const d = s.exists() ? s.data() : {};
     fn(d);
-    t.set(ref(name), d);
+    t.set(r, d);
     cache[name] = d;
   });
 }
@@ -198,11 +198,13 @@ async function onClick(e) {
     // Se busca por área y texto, no por posición: Claude puede reescribir la lista mientras la pestaña está abierta.
     const [pid, area, ...t] = b.dataset.obj.split("|"), texto = t.join("|"), done = b.checked;
     // Los guardados van en fila, en el orden de los clics: así siempre gana el último, aunque la conexión sea lenta.
-    pendientes++;
+    // La referencia se fija al hacer clic (es de esta cuenta), y el clic cancela cualquier repintado que siga cargando.
+    const r = ref("objetivos");
+    vuelta++; pendientes++;
     const mio = filaObj = filaObj.then(async () => {
       try {
         let hallado = false;
-        await cambiar("objetivos", d => { const x = (d[pid]?.items || []).find(x => x.area === area && x.texto === texto); if (x) { x.done = done; hallado = true; } });
+        await cambiar("objetivos", d => { const x = (d[pid]?.items || []).find(x => x.area === area && x.texto === texto); if (x) { x.done = done; hallado = true; } }, r);
         if (!hallado) aviso("Ese objetivo cambió: aquí está la lista nueva");
       } catch (err) { console.error("Bitácora", err); aviso("No se pudo guardar"); }
     });
