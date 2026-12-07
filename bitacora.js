@@ -200,7 +200,8 @@ async function onClick(e) {
     // Los guardados van en fila, en el orden de los clics: así siempre gana el último, aunque la conexión sea lenta.
     // La referencia se fija al hacer clic (es de esta cuenta), y el clic cancela cualquier repintado que siga cargando.
     const r = ref("objetivos");
-    vuelta++; pendientes++;
+    if (tab === "objetivos") vuelta++; // si ya eligió otra pestaña que sigue cargando, esa carga no se cancela
+    pendientes++;
     const mio = filaObj = filaObj.then(async () => {
       try {
         let hallado = false;
