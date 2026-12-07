@@ -199,7 +199,8 @@ async function onClick(e) {
       await cambiar("objetivos", d => { const x = (d[pid]?.items || []).find(x => x.area === area && x.texto === texto); if (x) { x.done = done; hallado = true; } });
       if (!hallado) aviso("Ese objetivo cambió: aquí está la lista nueva");
     } catch (err) { console.error("Bitácora", err); aviso("No se pudo guardar"); }
-    return pintar(); // repinta con lo guardado: si falló, la casilla regresa a como estaba
+    if (tab === "objetivos") pintar(); // repinta con lo guardado (si falló, la casilla regresa); no si ya cambió de pestaña
+    return;
   }
   if (b.dataset.tab) { tab = b.dataset.tab; borrar = null; return pintar(); }
   if (b.dataset.dia) { dia = Number(b.dataset.dia); return pintar(); }
