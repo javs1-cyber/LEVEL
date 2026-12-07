@@ -137,8 +137,8 @@ function periodo(p, titulo) {
   return `<h3 class="bt-plate">${titulo} · ${n}/${items.length}</h3>
     <div class="bt-panel"><span class="bt-sub">${corta(p.desde)} → ${corta(p.hasta)}</span><div class="bt-bar"><i style="width:${n / (items.length || 1) * 100}%"></i></div>
       ${p.reto ? `<span class="bt-legend" style="margin:8px 0 0">Reto del mes</span><b>${esc(p.reto)}</b>` : ""}</div>
-    ${items.map((x, i) => `<label class="bt-panel bt-hito${x.done ? " done" : ""}">
-      <input type="checkbox" data-obj="${esc(p.id)}|${i}"${x.done ? " checked" : ""}>
+    ${items.map(x => `<label class="bt-panel bt-hito${x.done ? " done" : ""}">
+      <input type="checkbox" data-obj="${esc(p.id + "|" + x.area + "|" + x.texto)}"${x.done ? " checked" : ""}>
       <span><span class="bt-sub">${esc(x.area)}</span> ${esc(x.texto)}</span></label>`).join("")}`;
 }
 async function vistaObjetivos(el) {
@@ -192,9 +192,14 @@ const cerrar = () => { $("#bt").classList.add("hidden"); document.body.style.ove
 async function onClick(e) {
   const b = e.target.closest("button, input[data-hito], input[data-obj]"); if (!b) return;
   if (b.dataset.obj) {
-    const [pid, i] = b.dataset.obj.split("|"), done = b.checked;
-    await cambiar("objetivos", d => { const x = d[pid]?.items?.[Number(i)]; if (x) x.done = done; });
-    return pintar();
+    // Se busca por área y texto, no por posición: Claude puede reescribir la lista mientras la pestaña está abierta.
+    const [pid, area, ...t] = b.dataset.obj.split("|"), texto = t.join("|"), done = b.checked;
+    try {
+      let hallado = false;
+      await cambiar("objetivos", d => { const x = (d[pid]?.items || []).find(x => x.area === area && x.texto === texto); if (x) { x.done = done; hallado = true; } });
+      if (!hallado) aviso("Ese objetivo cambió: aquí está la lista nueva");
+    } catch (err) { console.error("Bitácora", err); aviso("No se pudo guardar"); }
+    return pintar(); // repinta con lo guardado: si falló, la casilla regresa a como estaba
   }
   if (b.dataset.tab) { tab = b.dataset.tab; borrar = null; return pintar(); }
   if (b.dataset.dia) { dia = Number(b.dataset.dia); return pintar(); }
