@@ -34,8 +34,9 @@ const id = () => Date.now().toString(36);
 
 const ref = name => name === "checkin" ? doc(db, "users", uid, "checkins", fecha(dia)) : doc(db, "users", uid, "bitacora", name);
 async function leer(name) {
-  const s = await getDoc(ref(name));
-  return (cache[name] = s.exists() ? s.data() : {});
+  const v = vuelta, s = await getDoc(ref(name)), d = s.exists() ? s.data() : {};
+  if (v === vuelta) cache[name] = d; // una carga que ya se descartó no toca lo que usan los botones en pantalla
+  return d;
 }
 async function cambiar(name, fn, r = ref(name)) { // leer-modificar-escribir en transacción: Claude puede escribir el mismo doc
   await runTransaction(db, async t => {
