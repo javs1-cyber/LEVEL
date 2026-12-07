@@ -24,7 +24,7 @@ const ROT = [
 ];
 const TABS = [["hoy", "Hoy"], ["objetivos", "Objetivos"], ["libros", "Libros"], ["podcasts", "Podcasts"], ["roadmap", "Roadmap"]];
 
-let db, uid = null, tab = "hoy", dia = 0, cache = {}, borrar = null, vuelta = 0;
+let db, uid = null, tab = "hoy", dia = 0, cache = {}, borrar = null, vuelta = 0, filaObj = Promise.resolve(), pendientes = 0;
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fecha = (off = 0) => { const d = new Date(); d.setDate(d.getDate() - off); return d.toLocaleDateString("en-CA"); };
@@ -197,13 +197,18 @@ async function onClick(e) {
   if (b.dataset.obj) {
     // Se busca por área y texto, no por posición: Claude puede reescribir la lista mientras la pestaña está abierta.
     const [pid, area, ...t] = b.dataset.obj.split("|"), texto = t.join("|"), done = b.checked;
-    b.disabled = true; // un clic a la vez: dos transacciones seguidas podrían guardar la elección vieja
-    try {
-      let hallado = false;
-      await cambiar("objetivos", d => { const x = (d[pid]?.items || []).find(x => x.area === area && x.texto === texto); if (x) { x.done = done; hallado = true; } });
-      if (!hallado) aviso("Ese objetivo cambió: aquí está la lista nueva");
-    } catch (err) { console.error("Bitácora", err); aviso("No se pudo guardar"); }
-    if (tab === "objetivos") pintar(); // repinta con lo guardado (si falló, la casilla regresa); no si ya cambió de pestaña
+    // Los guardados van en fila, en el orden de los clics: así siempre gana el último, aunque la conexión sea lenta.
+    pendientes++;
+    const mio = filaObj = filaObj.then(async () => {
+      try {
+        let hallado = false;
+        await cambiar("objetivos", d => { const x = (d[pid]?.items || []).find(x => x.area === area && x.texto === texto); if (x) { x.done = done; hallado = true; } });
+        if (!hallado) aviso("Ese objetivo cambió: aquí está la lista nueva");
+      } catch (err) { console.error("Bitácora", err); aviso("No se pudo guardar"); }
+    });
+    await mio;
+    // Repinta con lo guardado cuando ya no queda nada en fila (si falló, la casilla regresa); no si ya cambió de pestaña.
+    if (--pendientes === 0 && tab === "objetivos") pintar();
     return;
   }
   if (b.dataset.tab) { tab = b.dataset.tab; borrar = null; return pintar(); }
