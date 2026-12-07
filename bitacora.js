@@ -197,6 +197,7 @@ async function onClick(e) {
   if (b.dataset.obj) {
     // Se busca por área y texto, no por posición: Claude puede reescribir la lista mientras la pestaña está abierta.
     const [pid, area, ...t] = b.dataset.obj.split("|"), texto = t.join("|"), done = b.checked;
+    b.disabled = true; // un clic a la vez: dos transacciones seguidas podrían guardar la elección vieja
     try {
       let hallado = false;
       await cambiar("objetivos", d => { const x = (d[pid]?.items || []).find(x => x.area === area && x.texto === texto); if (x) { x.done = done; hallado = true; } });
