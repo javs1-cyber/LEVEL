@@ -24,7 +24,7 @@ const ROT = [
 ];
 const TABS = [["hoy", "Hoy"], ["objetivos", "Objetivos"], ["libros", "Libros"], ["podcasts", "Podcasts"], ["roadmap", "Roadmap"]];
 
-let db, uid = null, tab = "hoy", dia = 0, cache = {}, borrar = null;
+let db, uid = null, tab = "hoy", dia = 0, cache = {}, borrar = null, vuelta = 0;
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fecha = (off = 0) => { const d = new Date(); d.setDate(d.getDate() - off); return d.toLocaleDateString("en-CA"); };
@@ -178,12 +178,15 @@ async function vistaRoadmap(el) {
 const VISTAS = { hoy: vistaHoy, objetivos: vistaObjetivos, libros: vistaLibros, podcasts: vistaPodcasts, roadmap: vistaRoadmap };
 async function pintar() {
   $("#btTabs").innerHTML = TABS.map(([k, t]) => `<button class="bt-chip${tab === k ? " on" : ""}" data-tab="${k}" aria-pressed="${tab === k}">${t}</button>`).join("");
-  const el = $("#btBody");
+  // Se arma fuera de pantalla y solo se pone si nadie pidió otra vista mientras cargaba (otra pestaña, Hoy/Ayer):
+  // una lectura lenta no tapa lo que el usuario ya está viendo o escribiendo.
+  const yo = ++vuelta, el = document.createElement("div");
   try { await VISTAS[tab](el); }
   catch (e) {
     console.error("Bitácora", e);
     el.innerHTML = `<p class="bt-sub bt-warn">${e.code === "permission-denied" ? "Firestore no deja guardar la Bitácora todavía: faltan las reglas para users/{uid}/…" : "No se pudo cargar. Revisa tu conexión."}</p>`;
   }
+  if (yo === vuelta) $("#btBody").replaceChildren(...el.childNodes);
 }
 function aviso(t) { const a = $("#btAviso"); a.textContent = t; a.classList.add("on"); setTimeout(() => a.classList.remove("on"), 1800); }
 const abrir = () => { $("#bt").classList.remove("hidden"); document.body.style.overflow = "hidden"; pintar(); };
