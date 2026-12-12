@@ -2,7 +2,7 @@
 // Módulo aparte para no tocar index.html. Se carga DESPUÉS del módulo principal:
 //   <script type="module" src="./bitacora.js"></script>
 // Los datos viven fuera de users/{uid} porque la app guarda ese doc completo y pisaría lo que escriba Claude:
-//   users/{uid}/checkins/{AAAA-MM-DD}   y   users/{uid}/bitacora/{objetivos|libros|podcasts|roadmap}
+//   users/{uid}/checkins/{AAAA-MM-DD} (incluye pasos/kcal/ejercicio/movilidad del reloj)   y   users/{uid}/bitacora/{objetivos|libros|podcasts|roadmap}
 // Claude lee y escribe lo mismo con ~/.claude/skills/buenos-dias/nivel.py (mismas llaves que PREGUNTAS).
 import { getApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
@@ -17,6 +17,15 @@ const PREGUNTAS = [
   { k: "negocios", q: "¿En cuáles negocios avanzaste?", multi: 1, ops: ["Seprosoc", "Polanco", "Abi y Pipo", "Tremble"] },
   { k: "freno", q: "¿Qué te frenó más?", ops: ["Nada", "Cansancio", "Celular / redes", "Un imprevisto", "No sabía qué hacer", "El ánimo"] },
 ];
+// Números del reloj Huawei: a mano o con el Atajo del iPhone (Salud → …/LEVEL/?pasos=8123&kcal=450). Enteros con tope.
+const RELOJ = [
+  { k: "pasos", t: "Pasos", max: 100000 },
+  { k: "kcal", t: "Calorías activas", max: 10000 },
+  { k: "ejercicio", t: "Min de ejercicio", max: 1440 },
+  { k: "movilidad", t: "Min de movilidad", max: 1440 },
+];
+// El Atajo puede mandar «452.6» o «8,123»: se quitan comas de miles y se redondea.
+const entero = (v, max) => { const s = String(v ?? "").trim().replace(/,(?=\d{3}(\D|$))/g, ""), n = Math.round(Number(s)); return s && Number.isFinite(n) && n >= 0 && n <= max ? n : null; };
 const ROT = [
   { r: "A", area: "Negocios", pod: "My First Million" },
   { r: "B", area: "Creadores", pod: "The Colin and Samir Show" },
@@ -59,6 +68,8 @@ async function vistaHoy(el) {
         const on = p.multi ? (c[p.k] || []).includes(o) : p.num ? c[p.k] === i + 1 : c[p.k] === o;
         return `<label class="bt-op"><input type="${p.multi ? "checkbox" : "radio"}" name="${p.k}" value="${p.num ? i + 1 : esc(o)}"${on ? " checked" : ""}><span>${esc(o)}</span></label>`;
       }).join("")}</div></fieldset>`).join("")}
+      <fieldset class="bt-panel"><legend>Del reloj</legend><div class="bt-nums">${RELOJ.map(r =>
+        `<label><span class="bt-sub">${r.t}</span><input type="number" inputmode="numeric" min="0" max="${r.max}" step="1" name="${r.k}" value="${c[r.k] ?? ""}"></label>`).join("")}</div></fieldset>
       <label class="bt-panel bt-field"><span class="bt-legend">Lo mejor del día (opcional)</span><input name="mejor" maxlength="200" value="${esc(c.mejor)}"></label>
       <button class="bt-cta" type="submit">Guardar mi día</button>
     </form>`;
@@ -69,8 +80,22 @@ async function guardarHoy(form) {
     if (p.multi) d[p.k] = f.getAll(p.k);
     else if (f.get(p.k)) d[p.k] = p.num ? Number(f.get(p.k)) : f.get(p.k);
   }
+  for (const r of RELOJ) { const n = entero(f.get(r.k), r.max); if (n !== null) d[r.k] = n; }
   await setDoc(ref("checkin"), d, { merge: true });
   aviso("Día guardado ✓");
+}
+// El Atajo abre la app con ?pasos=…&kcal=…: se guarda en el check-in de HOY (solo esos números) y se limpia la URL.
+async function importarReloj() {
+  const q = new URLSearchParams(location.search), d = {};
+  for (const r of RELOJ) { const n = entero(q.get(r.k), r.max); if (n !== null) d[r.k] = n; }
+  if (!Object.keys(d).length) return;
+  try { await setDoc(doc(db, "users", uid, "checkins", fecha()), d, { merge: true }); }
+  catch { return aviso("No se pudo guardar el reloj. Vuelve a abrir el Atajo."); } // la URL se queda: recargar reintenta
+  RELOJ.forEach(r => q.delete(r.k));
+  const resto = q.toString();
+  history.replaceState(null, "", location.pathname + (resto ? "?" + resto : "") + location.hash);
+  cache = {};
+  aviso("Reloj guardado ✓ " + RELOJ.filter(r => r.k in d).map(r => `${d[r.k]} ${r.t.toLowerCase()}`).join(" · "));
 }
 
 // ── Libros ──
@@ -292,6 +317,8 @@ function montar() {
 #bt legend{float:left;width:100%}
 #bt .bt-ops{clear:both}
 #bt .bt-ops{display:flex;flex-wrap:wrap;gap:8px}
+#bt .bt-nums{clear:both;display:grid;grid-template-columns:1fr 1fr;gap:0 8px}
+#bt .bt-nums input{font-variant-numeric:tabular-nums}
 #bt .bt-op{position:relative}
 #bt .bt-op input{position:absolute;opacity:0;inset:0}
 #bt .bt-op span{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;background:var(--b-panel2);border:2px solid var(--b-ink);cursor:pointer}
@@ -348,7 +375,7 @@ function arrancar(intentos = 0) {
   onAuthStateChanged(getAuth(app), u => {
     uid = u?.uid || null; cache = {};
     $("#btFab").classList.toggle("hidden", !uid);
-    if (!uid) cerrar();
+    if (!uid) cerrar(); else importarReloj();
   });
 }
 arrancar();
