@@ -93,6 +93,8 @@
   const EYES=[[46.6,53.0,12.4],[46.4,53.0,12.4],[46.3,52.8,12.3],[46.4,52.9,12.3],[46.5,52.8,12.4],
               [46.1,53.0,12.6],[46.3,52.8,12.5],[46.5,52.8,14.9],[46.5,52.9,14.9],[46.5,52.8,14.9]]; // medidos en img/body-t*.webp
   const EMBERS=[[38,0],[47,-1.4],[55,-2.6],[62,-.7],[43,-3.3],[58,-2]]; // [x %, retraso s]
+  // chispas del gesto (salen del pecho): [dx px, dy px, retraso s]
+  const BURST=[[-70,-90,0],[60,-110,.05],[-40,-150,.1],[85,-60,.02],[-95,-30,.08],[30,-170,.12],[100,-120,.15],[-110,-100,.04],[10,-120,.09],[-20,-60,.13],[70,-20,.06],[-60,-170,.11]];
   // Escalones con video en loop (Gemini/Veo, 9:16, la pintura ajustada a lo alto): va encima de la imagen,
   // con el mismo filtro de tinte, y solo aparece cuando ya está reproduciendo (si falla queda la imagen).
   const VIDS=[0];
@@ -103,25 +105,27 @@
     o=o||{};
     const lv=o.lv|0,t=bodyStage(lv),C=rgb(o.color||DEF),cats=(o.cats||[]).filter(c=>ITEMS[c]),e=EYES[t]||EYES[0];
     const id='lb'+(++uid),neon='rgb('+C.join(',')+')',hi=mix(C,[255,255,255],.45);
-    // figura teñida con el mismo filtro de croma del medallón; el fondo carbón de la pintura se funde con un borde elíptico suave
+    // figura teñida con el mismo filtro de croma del medallón. La pintura ya viene recortada (fondo transparente,
+    // 1024×1536 desde los originales de ~/Descargas/body-t*.png), así que no lleva máscara y se ven los pies completos
     const fig='<svg class="lpb-svg" viewBox="0 0 200 300" aria-hidden="true" focusable="false"><defs>'+
-      '<filter id="'+id+'h" color-interpolation-filters="sRGB">'+tintM(C)+'</filter>'+
-      '<radialGradient id="'+id+'f" cx=".5" cy=".45" r=".58"><stop offset=".8" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient>'+
-      '<mask id="'+id+'m"><rect width="200" height="300" fill="url(#'+id+'f)"/></mask></defs>'+
-      '<image href="img/body-t'+t+'.webp" width="200" height="300" preserveAspectRatio="xMidYMid slice" mask="url(#'+id+'m)" filter="url(#'+id+'h)"/></svg>';
+      '<filter id="'+id+'h" color-interpolation-filters="sRGB">'+tintM(C)+'</filter></defs>'+
+      '<image href="img/body-t'+t+'.webp" width="200" height="300" preserveAspectRatio="xMidYMid slice" filter="url(#'+id+'h)"/></svg>';
     // plataforma: círculo de runas visto desde arriba (el CSS lo inclina y lo gira)
     const plat='<svg viewBox="0 0 200 200" aria-hidden="true" focusable="false"><g fill="none" stroke="'+neon+'">'+
       '<circle cx="100" cy="100" r="96" stroke-width="1.2"/><circle cx="100" cy="100" r="88" stroke-width="5" stroke-dasharray="1 6" stroke="'+hi+'"/>'+
       '<circle cx="100" cy="100" r="80" stroke-width=".8"/><path d="M100 22L167.5 139H32.5zM100 178L32.5 61h135z" stroke-width=".8"/>'+
       '<circle cx="100" cy="100" r="44" stroke-width="2.5" stroke-dasharray="2 5"/></g>'+
       '<circle cx="100" cy="100" r="60" fill="'+neon+'" opacity=".18"/></svg>';
+    // de atrás hacia adelante: aura · círculo de runas · onda de nivel · sombra de luz bajo los pies · figura · brasas.
+    // .lpb-act es la capa de los gestos (act); .lpb-float y .lpb-fig siguen con la flotación y la respiración
     let s='<div class="lpb" data-t="'+t+'" style="--aura:'+(.3+t*.06).toFixed(2)+'">'+
       '<span class="lpb-aura"></span>'+
-      '<div class="lpb-float"><div class="lpb-fig">'+fig+
+      '<span class="lpb-plat">'+plat+'</span><span class="lpb-ring"></span><span class="lpb-shadow"></span>'+
+      '<div class="lpb-float"><div class="lpb-act"><div class="lpb-fig">'+fig+
         vid(t,id)+
-        '<span class="lpb-eyes"><i style="left:'+e[0]+'%;top:'+e[2]+'%"></i><i style="left:'+e[1]+'%;top:'+e[2]+'%"></i></span></div></div>'+
-      '<span class="lpb-plat">'+plat+'</span>'+
-      '<span class="lpb-embers">'+EMBERS.map(([x,d])=>'<i style="left:'+x+'%;animation-delay:'+d+'s"></i>').join('')+'</span>';
+        '<span class="lpb-eyes"><i style="left:'+e[0]+'%;top:'+e[2]+'%"></i><i style="left:'+e[1]+'%;top:'+e[2]+'%"></i></span></div></div></div>'+
+      '<span class="lpb-embers">'+EMBERS.map(([x,d])=>'<i style="left:'+x+'%;animation-delay:'+d+'s"></i>').join('')+'</span>'+
+      '<span class="lpb-burst">'+BURST.map(([x,y,d])=>'<i style="--bx:'+x+'px;--by:'+y+'px;animation-delay:'+d+'s"></i>').join('')+'</span>';
     // objetos de categoría (solo con arquetipo, como en el medallón): primario a la derecha, secundario arriba a la izquierda
     if(lv>=10&&cats.length){
       const item=(k,cls)=>'<svg class="lpb-item '+cls+'" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><defs>'+tintFilter(id+cls,C,true)+
@@ -133,5 +137,17 @@
     return s+'</div>';
   }
 
-  window.LevelPortrait={tierFor,svg,badge,body,bodyStage,STAGES,EYES};
+  // Gestos: act(contenedor, nombre) pone .act-<nombre> en el .lpb un rato; el CSS de la app hace el movimiento.
+  // poder · balanceo · agacharse (de vez en cuando o al tocarlo) · salto (hábito marcado) · nivel (subida de nivel)
+  const ACTS={poder:1700,balanceo:2500,agacharse:1400,salto:1200,nivel:2800};
+  function act(root,name){
+    const el=root&&root.querySelector('.lpb');
+    if(!el||!ACTS[name]||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    Object.keys(ACTS).forEach(k=>el.classList.remove('act-'+k));
+    void el.offsetWidth; // reinicia la animación si se repite el mismo gesto
+    el.classList.add('act-'+name);
+    clearTimeout(el._actT);el._actT=setTimeout(()=>el.classList.remove('act-'+name),ACTS[name]);
+  }
+
+  window.LevelPortrait={tierFor,svg,badge,body,bodyStage,STAGES,EYES,act,ACTS:Object.keys(ACTS)};
 })();

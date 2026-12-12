@@ -1,4 +1,4 @@
-const CACHE='habitos-rpg-v24';
+const CACHE='habitos-rpg-v25';
 const ASSETS=['./index.html','./portrait.js','./bitacora.js',
   './img/hunter-t0.webp','./img/hunter-t1.webp','./img/hunter-t2.webp','./img/hunter-t3.webp','./img/hunter-t4.webp','./img/item-fisico.webp','./img/item-mental.webp','./img/item-espiritual.webp','./img/item-habilidades.webp','./img/item-social.webp','./img/item-creativo.webp','./img/corner-gear.webp','./img/corner-crest.webp',
   './img/body-t0.webp','./img/body-t1.webp','./img/body-t2.webp','./img/body-t3.webp','./img/body-t4.webp','./img/body-t5.webp','./img/body-t6.webp','./img/body-t7.webp','./img/body-t8.webp','./img/body-t9.webp',

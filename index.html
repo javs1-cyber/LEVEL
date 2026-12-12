@@ -993,18 +993,25 @@ body #btFab{bottom:calc(84px + env(safe-area-inset-bottom))}
 .ach-toast{bottom:calc(84px + env(safe-area-inset-bottom))}
 
 /* Cazador: figura de cuerpo completo sobre su círculo de runas; placa de estado debajo */
-#heroPortrait{position:relative;height:min(58svh,125vw,500px);margin:0 -10px}
+#heroPortrait{position:relative;height:min(58svh,125vw,500px);margin:0 -10px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .lpb{position:relative;height:100%}
-.lpb-aura{position:absolute;left:50%;top:4%;width:62%;height:86%;margin-left:-31%;border-radius:50% 50% 42% 42%;transform-origin:50% 100%;opacity:var(--aura);filter:blur(10px);
+.lpb-aura{position:absolute;left:50%;top:3%;width:62%;height:80%;margin-left:-31%;border-radius:50% 50% 42% 42%;transform-origin:50% 100%;opacity:var(--aura);filter:blur(10px);
   background:radial-gradient(closest-side,color-mix(in srgb,var(--neon) 55%,transparent),color-mix(in srgb,var(--neon) 15%,transparent) 60%,transparent)}
-.lpb-float{position:absolute;left:50%;top:0;height:100%;aspect-ratio:2/3;translate:-50% 0}
-.lpb-fig{position:relative;height:100%;transform-origin:50% 93%}
+/* figura al 90 % del alto: los pies (96,6 % de la pintura) quedan en 87 %, flotando sobre el centro del círculo (92 %) */
+.lpb-float{position:absolute;left:50%;top:1%;height:90%;aspect-ratio:2/3;translate:-50% 0}
+.lpb-act,.lpb-fig{position:relative;height:100%;transform-origin:50% 96.6%}
 .lpb-svg{display:block;width:100%;height:100%}
 .lpb-eyes i{position:absolute;width:5%;aspect-ratio:1;translate:-50% -50%;border-radius:50%;mix-blend-mode:screen;
   background:radial-gradient(closest-side,#fff,var(--neon-hi) 30%,color-mix(in srgb,var(--neon) 55%,transparent) 60%,transparent)}
-.lpb-plat{position:absolute;left:50%;top:93%;width:74%;aspect-ratio:1;translate:-50% -50%;mix-blend-mode:screen;transform:perspective(700px) rotateX(74deg) rotate(0deg)}
+.lpb-plat,.lpb-ring{position:absolute;left:50%;top:92%;width:74%;aspect-ratio:1;translate:-50% -50%;mix-blend-mode:screen;transform:perspective(700px) rotateX(74deg) rotate(0deg)}
 .lpb-plat svg{display:block;width:100%;height:100%;filter:drop-shadow(0 0 3px var(--neon))}
-.lpb-embers{position:absolute;left:0;right:0;top:80%;height:14%;pointer-events:none;mix-blend-mode:screen}
+.lpb-ring{border-radius:50%;border:3px solid var(--neon-hi);box-shadow:0 0 18px var(--neon),inset 0 0 18px var(--neon);opacity:0}
+/* luz que el cazador proyecta en el círculo; se achica cuando sube */
+.lpb-shadow{position:absolute;left:50%;top:92%;width:30%;height:5%;translate:-50% -50%;border-radius:50%;mix-blend-mode:screen;
+  background:radial-gradient(closest-side,color-mix(in srgb,var(--neon-hi) 70%,transparent),color-mix(in srgb,var(--neon) 30%,transparent) 55%,transparent)}
+.lpb-embers{position:absolute;left:0;right:0;top:74%;height:14%;pointer-events:none;mix-blend-mode:screen}
+.lpb-burst{position:absolute;left:50%;top:45%;width:0;height:0;pointer-events:none;mix-blend-mode:screen}
+.lpb-burst i{position:absolute;width:4px;height:4px;border-radius:50%;background:var(--neon-hi);box-shadow:0 0 8px var(--neon);opacity:0}
 .lpb-embers i{position:absolute;bottom:0;width:3px;height:3px;border-radius:50%;background:var(--neon-hi);box-shadow:0 0 6px var(--neon);opacity:0}
 .lpb-item{position:absolute;width:22%;aspect-ratio:1;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--neon) 50%,transparent))}
 .lpb-item.i1{right:3%;top:42%}
@@ -1059,7 +1066,20 @@ body #btFab{bottom:calc(84px + env(safe-area-inset-bottom))}
   .embers::after{animation:drift 64s linear infinite}
   .frame-strip i::before{animation:runeShim 7s ease-in-out infinite}
   .lpb-float{animation:bodyFloat 6s ease-in-out infinite}
+  .lpb-shadow{animation:shadowFloat 6s ease-in-out infinite}
   .lpb-fig{animation:breathe 4.6s ease-in-out infinite}
+  /* gestos (LevelPortrait.act): de vez en cuando, al tocarlo, al marcar un hábito y al subir de nivel */
+  .act-poder .lpb-act{animation:actPoder 1.6s ease-in-out}
+  .act-balanceo .lpb-act{animation:actBalanceo 2.4s ease-in-out}
+  .act-agacharse .lpb-act{animation:actAgacharse 1.3s ease-in-out}
+  .act-salto .lpb-act{animation:actSalto 1.1s cubic-bezier(.3,0,.3,1)}
+  .act-nivel .lpb-act{animation:actNivel 2.7s cubic-bezier(.3,0,.3,1)}
+  :is(.act-salto,.act-nivel) .lpb-shadow{animation:shadowJump 1.1s ease-in-out}
+  :is(.act-poder,.act-salto,.act-nivel) .lpb-aura{animation:auraBurst 1.6s ease-out}
+  :is(.act-poder,.act-salto,.act-nivel) .lpb-eyes i{animation:eyeFlash 1.3s ease-out}
+  :is(.act-poder,.act-salto,.act-nivel) .lpb-burst i{animation:burstUp 1.3s ease-out both}
+  .act-nivel .lpb-ring{animation:ringOut 1.6s ease-out .45s both}
+  .act-nivel .lpb-plat{animation:platSpin 48s linear infinite,platGlow 2.6s ease-out}
   .lpb-aura{animation:auraSway 7s ease-in-out infinite}
   .lpb-eyes i{animation:eyePulse 3.2s ease-in-out infinite}
   .lpb-plat{animation:platSpin 48s linear infinite}
@@ -1083,7 +1103,19 @@ body #btFab{bottom:calc(84px + env(safe-area-inset-bottom))}
 @keyframes tipShim{50%{opacity:.65;transform:scale(.7)}}
 @keyframes drift{to{transform:translateY(-320px)}}
 @keyframes runeShim{0%{transform:translateX(-100%);opacity:1}55%,100%{transform:translateX(400%);opacity:1}}
-@keyframes bodyFloat{50%{transform:translateY(-3px)}}
+@keyframes bodyFloat{50%{transform:translateY(-7px)}}
+@keyframes shadowFloat{50%{transform:scale(.8);opacity:.7}}
+@keyframes actPoder{20%{transform:scale(1.03,.96)}50%{transform:translateY(-4%) scale(1.03)}100%{transform:none}}
+@keyframes actBalanceo{25%{transform:rotate(-2.5deg)}55%{transform:rotate(1.8deg)}80%{transform:rotate(-.8deg)}}
+@keyframes actAgacharse{30%{transform:scale(1.03,.94)}60%{transform:translateY(-3%) scale(.99,1.02)}85%{transform:none}}
+@keyframes actSalto{18%{transform:scale(1.05,.92)}45%{transform:translateY(-7%) scale(.97,1.05)}72%{transform:scale(1.04,.95)}100%{transform:none}}
+@keyframes actNivel{12%{transform:scale(1.06,.9)}40%,70%{transform:translateY(-7%) scale(1.04)}100%{transform:none}}
+@keyframes shadowJump{45%{transform:scale(.55);opacity:.4}}
+@keyframes auraBurst{30%{opacity:1;transform:scale(1.25)}}
+@keyframes eyeFlash{20%{opacity:1;transform:scale(1.9)}}
+@keyframes burstUp{0%{opacity:0;transform:none}15%{opacity:1}100%{opacity:0;transform:translate(var(--bx),var(--by))}}
+@keyframes ringOut{0%{opacity:.95;transform:perspective(700px) rotateX(74deg) scale(.3)}100%{opacity:0;transform:perspective(700px) rotateX(74deg) scale(1.8)}}
+@keyframes platGlow{20%{filter:brightness(2.4)}}
 @keyframes breathe{50%{transform:scaleY(1.012)}}
 @keyframes auraSway{0%,100%{transform:skewX(-2deg) rotate(-1deg)}50%{transform:skewX(2deg) rotate(1deg) scale(1.03)}}
 @keyframes eyePulse{50%{opacity:.5;transform:scale(.75)}}
@@ -1704,7 +1736,21 @@ function showSec(name,anim){
   clearTimeout(secTimer);secTimer=setTimeout(()=>document.querySelectorAll('.sec.enter').forEach(s=>s.classList.remove('enter')),900);
   document.querySelectorAll('#navbar .nv').forEach(a=>a.dataset.sec===name?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
   if(anim)window.scrollTo(0,0);
+  if(name==='cazador'&&gestoPend)setTimeout(()=>gesto(),anim?380:0); // lo que pasó mientras no se veía
 }
+
+// ── Gestos del cazador (LevelPortrait.act): de vez en cuando, al tocarlo, al marcar un hábito y al subir de nivel.
+//    Si el cazador no se ve, el salto o la subida de nivel esperan a que vuelvas a su sección (y a que cierres el aviso).
+let gestoPend=null;
+function gesto(n){
+  if(n==='nivel'||(n==='salto'&&gestoPend!=='nivel'))gestoPend=n;
+  const visible=curSec==='cazador'&&document.visibilityState==='visible'&&!document.getElementById('banner').classList.contains('show');
+  if(!visible||!window.LevelPortrait)return;
+  const g=gestoPend||n;gestoPend=null;
+  if(g)LevelPortrait.act(document.getElementById('heroPortrait'),g);
+}
+(function quieto(){setTimeout(()=>{if(!gestoPend)gesto(['poder','balanceo','agacharse'][Math.random()*3|0]);quieto();},9000+Math.random()*8000);})();
+document.getElementById('heroPortrait').addEventListener('click',()=>gesto(['poder','salto','balanceo'][Math.random()*3|0]));
 document.querySelectorAll('.sec').forEach(s=>[...s.children].forEach((c,i)=>c.style.setProperty('--i',i)));
 document.getElementById('navbar').addEventListener('click',e=>{
   const a=e.target.closest('.nv');if(!a)return;
@@ -2217,7 +2263,7 @@ window.togH=function(id){
   trackTimeAchievements();trackDailyAchievements();
   if(checkAchievements())scheduleSave();
   render();
-  if(h.done)fxRow(document.querySelector('.check-btn[onclick="togH('+id+')"]'),h.xp);
+  if(h.done){fxRow(document.querySelector('.check-btn[onclick="togH('+id+')"]'),h.xp);gesto('salto');}
 };
 
 // Foto de ayer (S.ayer). Sin foto (el día se cerró con la versión anterior) se arma del registro: cada nombre va a
@@ -2268,7 +2314,7 @@ window.togY=function(id,vista){
   scheduleSave();
   if(checkAchievements())scheduleSave();
   render();
-  if(on)fxRow(document.querySelector('.check-btn[onclick^="togY('+id+',"]'),h.xp);
+  if(on){fxRow(document.querySelector('.check-btn[onclick^="togY('+id+',"]'),h.xp);gesto('salto');}
 };
 
 window.delH=function(id){
@@ -2935,12 +2981,13 @@ function showBanner(lv){
   document.getElementById('bInfo').textContent='';
   document.getElementById('bCta').textContent='Continuar';
   openBanner();
+  gesto('nivel'); // se guarda: se ve al cerrar el aviso (o al volver a la sección Cazador)
   requestAnimationFrame(()=>requestAnimationFrame(()=>{bar.style.width=pct+'%';}));
 }
 // El aviso se queda 6 s o hasta que lo toquen
 let _bannerTimer=null;
 function openBanner(){document.getElementById('banner').classList.add('show');clearTimeout(_bannerTimer);_bannerTimer=setTimeout(hideBanner,6000);}
-function hideBanner(){document.getElementById('banner').classList.remove('show');}
+function hideBanner(){document.getElementById('banner').classList.remove('show');if(gestoPend)setTimeout(()=>gesto(),250);}
 window.hideBanner=hideBanner;
 
 function initApp(){
