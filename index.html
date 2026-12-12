@@ -1563,6 +1563,7 @@ async function loadFromFirebase(uid){
       const data=snap.data();
       // Merge cloud data into fresh state — never inherit previous user's memory
       S=Object.assign(freshState(),data);
+      try{S.ayer=typeof S.ayer==='string'?JSON.parse(S.ayer):null;}catch(e){S.ayer=null;} // foto de ayer (va como texto)
       CATS.forEach(c=>{if(!S.catXP[c.id])S.catXP[c.id]=0;});
       if(!S.claimedMissions)S.claimedMissions={};
       if(!S.weekCatXP)S.weekCatXP={};
@@ -1593,6 +1594,7 @@ async function saveToFirebase(){
     const ref=doc(db,'users',currentUser.uid);
     // Don't save functions (check fields in missions)
     const data=JSON.parse(JSON.stringify(S));
+    if(data.ayer)data.ayer=JSON.stringify(data.ayer); // texto: el merge reemplaza todo y no deja llaves de otro día
     await setDoc(ref,data,{merge:true});
     setSyncDot('synced');
   }catch(e){
@@ -1932,7 +1934,7 @@ function dayReset(){
   S.firstMarkMin=null;
   const hechos=S.habits.filter(h=>h.done),yd=new Date(yKey),ySeed=yd.getFullYear()*10000+yd.getMonth()*100+yd.getDate();
   // Foto de ayer para togY. Todas las llaves siempre: se guarda con merge y no debe quedar nada de otro día.
-  S.ayer={key:yKey,seguido,fija:false,otros:[],P,pen:[],hit:coreReached,s:[0,0],h:{},
+  S.ayer={key:yKey,seguido,fija:false,otros:[],P,pen:[],deb:{},hit:coreReached,s:[0,0],h:{},
     done:seguido?hechos.map(h=>h.id):[],nom:seguido?Object.fromEntries(hechos.map(h=>[h.id,[h.name,h.xp,h.cat]])):{}, // por id: se repiten nombres y se borran hábitos
     extra:seguido?DAILY_POOL.filter(m=>(S.claimedMissions||{})['d_'+ySeed+'_'+m.id]).reduce((s,m)=>s+m.xp,0):0}; // misiones diarias de ayer (sin el tope de 5)
   cierre(coreReached,hechos.map(h=>[h.name,h.xp,h.cat]));
@@ -2228,7 +2230,7 @@ window.togY=function(id){
   if(!S.ayer||S.ayer.key!==yKey){
     const libres=[...S.habits],nom={},otros=[];
     (S.habitLog[yKey]||[]).forEach(n=>{const i=libres.findIndex(x=>x.name===n);if(i<0){otros.push(n);return;}const x=libres.splice(i,1)[0];nom[x.id]=[x.name,x.xp,x.cat];});
-    S.ayer={key:yKey,seguido:false,fija:true,P:{},pen:[],hit:false,s:[0,0],extra:0,h:{},done:Object.keys(nom).map(Number),nom,otros};
+    S.ayer={key:yKey,seguido:false,fija:true,P:{},pen:[],deb:{},hit:false,s:[0,0],extra:0,h:{},done:Object.keys(nom).map(Number),nom,otros};
   }
   const A=S.ayer,on=!A.done.includes(h.id);
   if(!A.h[h.id]){const st=h.streak||0;A.h[h.id]=on?[st+1,st]:[st,Math.max(0,st-1)];} // hábito nuevo: sin castigo
@@ -2238,11 +2240,13 @@ window.togY=function(id){
   const hs=A.done.map(x=>A.nom[x]); // [nombre, xp, categoría] de cada hábito hecho ayer
   S.habitLog[yKey]=[...A.otros,...hs.map(x=>x[0])];S.habitHistory[yKey]=S.habitLog[yKey].length;
   if(A.seguido)devolverCastigo(A); // antes de mover el XP, para que el tope en 0 no se coma la devolución
-  S.totalXP=Math.max(0,S.totalXP+d);S.catXP[cat]=Math.max(0,(S.catXP[cat]||0)+d);
-  if(mismaSemana){
-    S.weekXP=Math.max(0,(S.weekXP||0)+d);S.weekHabits=Math.max(0,(S.weekHabits||0)+(on?1:-1));
-    if(!S.weekCatXP)S.weekCatXP={};S.weekCatXP[cat]=Math.max(0,(S.weekCatXP[cat]||0)+d);
-  }
+  // Los saldos topan en 0: al desmarcar se guarda lo que de verdad se quitó y al volver a marcar se devuelve eso,
+  // así desmarcar y volver a marcar deja todo igual
+  if(!S.weekCatXP)S.weekCatXP={};
+  const cuentas=[[S,'totalXP'],[S.catXP,cat],...(mismaSemana?[[S,'weekXP'],[S.weekCatXP,cat]]:[])];
+  if(on){const q=A.deb[h.id];cuentas.forEach(([o,k],i)=>o[k]=(o[k]||0)+(q?q[i]:d));delete A.deb[h.id];}
+  else A.deb[h.id]=cuentas.map(([o,k])=>{const v=Math.min(-d,Math.max(0,o[k]||0));o[k]=(o[k]||0)-v;return v;});
+  if(mismaSemana)S.weekHabits=Math.max(0,(S.weekHabits||0)+(on?1:-1));
   h.streak=A.h[h.id][on?0:1];
   const xpAyer=A.extra+hs.reduce((s,x)=>s+x[1],0),hit=xpAyer>=DAILY_CORE;
   if(A.seguido) cierre(hit,hs);                                    // ayer se cerró de verdad: se vuelve a cerrar
