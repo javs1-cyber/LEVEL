@@ -25,7 +25,7 @@ const RELOJ = [
   { k: "movilidad", t: "Min de movilidad", max: 1440 },
 ];
 // El Atajo puede mandar «452.6» o «8,123»: se quitan comas de miles y se redondea.
-const entero = (v, max) => { const s = String(v ?? "").trim().replace(/,(?=\d{3}(\D|$))/g, ""), n = Math.round(Number(s)); return s && Number.isFinite(n) && n >= 0 && n <= max ? n : null; };
+const entero = (v, max) => { const s = String(v ?? "").trim().replace(/,(?=\d{3}(\D|$))/g, ""), n = Math.round(Number(s)); return s && Number.isFinite(n) && n >= 0 && n <= max ? Math.abs(n) : null; };
 const ROT = [
   { r: "A", area: "Negocios", pod: "My First Million" },
   { r: "B", area: "Creadores", pod: "The Colin and Samir Show" },
@@ -69,7 +69,7 @@ async function vistaHoy(el) {
         return `<label class="bt-op"><input type="${p.multi ? "checkbox" : "radio"}" name="${p.k}" value="${p.num ? i + 1 : esc(o)}"${on ? " checked" : ""}><span>${esc(o)}</span></label>`;
       }).join("")}</div></fieldset>`).join("")}
       <fieldset class="bt-panel"><legend>Del reloj</legend><div class="bt-nums">${RELOJ.map(r =>
-        `<label><span class="bt-sub">${r.t}</span><input type="number" inputmode="numeric" min="0" max="${r.max}" step="1" name="${r.k}" value="${c[r.k] ?? ""}"></label>`).join("")}</div></fieldset>
+        `<label><span class="bt-sub">${r.t}</span><input type="number" inputmode="numeric" min="0" max="${r.max}" step="1" name="${r.k}" value="${entero(c[r.k], r.max) ?? ""}"></label>`).join("")}</div></fieldset>
       <label class="bt-panel bt-field"><span class="bt-legend">Lo mejor del día (opcional)</span><input name="mejor" maxlength="200" value="${esc(c.mejor)}"></label>
       <button class="bt-cta" type="submit">Guardar mi día</button>
     </form>`;
@@ -80,7 +80,10 @@ async function guardarHoy(form) {
     if (p.multi) d[p.k] = f.getAll(p.k);
     else if (f.get(p.k)) d[p.k] = p.num ? Number(f.get(p.k)) : f.get(p.k);
   }
-  for (const r of RELOJ) { const n = entero(f.get(r.k), r.max); if (n !== null) d[r.k] = n; }
+  for (const r of RELOJ) { // solo lo que se tocó: el Atajo pudo guardar números nuevos mientras el formulario estaba abierto
+    const el = form.elements[r.k], n = entero(el.value, r.max);
+    if (el.value !== el.defaultValue && n !== null) d[r.k] = n;
+  }
   await setDoc(ref("checkin"), d, { merge: true });
   aviso("Día guardado ✓");
 }
@@ -94,7 +97,6 @@ async function importarReloj() {
   RELOJ.forEach(r => q.delete(r.k));
   const resto = q.toString();
   history.replaceState(null, "", location.pathname + (resto ? "?" + resto : "") + location.hash);
-  cache = {};
   aviso("Reloj guardado ✓ " + RELOJ.filter(r => r.k in d).map(r => `${d[r.k]} ${r.t.toLowerCase()}`).join(" · "));
 }
 
