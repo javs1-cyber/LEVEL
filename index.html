@@ -1284,6 +1284,7 @@ body #btFab{bottom:calc(84px + env(safe-area-inset-bottom))}
 </section>
 
 <section class="sec" id="sec-habitos" data-sec="habitos" aria-label="Hábitos">
+<div class="tabs" id="diaEl" role="group" aria-label="Día que marcas"></div>
 <div class="tabs" id="tabsEl"></div>
 <div class="sec-lbl" id="listLbl">Todos los hábitos</div>
 <div class="hlist" id="hList"></div>
@@ -1878,6 +1879,7 @@ function getWeeklySeed(){
 }
 
 // ── Day reset ──
+function ayerKey(){const d=new Date();d.setDate(d.getDate()-1);return d.toDateString();}
 function dayReset(){
   const today=new Date().toDateString();
   if(!S.lastDate||S.lastDate===today){S.lastDate=today;return;}
@@ -1900,7 +1902,10 @@ function dayReset(){
     S.streakLostAt=null;
   }
   if(!coreReached&&(S.streak||0)>=3) S.streakLostAt=today;
-  S.streak=coreReached?(S.streak||0)+1:0;
+  // Para marcar ayer después (togY): racha si ayer se cumple [0] o no [1]. Si no se abrió ayer, no castiga.
+  const yKey=ayerKey(),seguido=S.lastDate===yKey,base=S.streak||0;
+  S.streak=coreReached?base+1:0;
+  S.ayer={key:yKey,s:seguido?[base+1,0]:[S.streak+1,S.streak],h:{}};
   S.totalDays=(S.totalDays||0)+1;
   if(!coreReached){
     const doneCats=new Set(S.habits.filter(h=>h.done).map(h=>h.cat));
@@ -1923,7 +1928,7 @@ function dayReset(){
     Object.keys(S.habitHistory).forEach(k=>{if(new Date(k)<cutoff)delete S.habitHistory[k];});
     Object.keys(S.habitLog).forEach(k=>{if(new Date(k)<cutoff)delete S.habitLog[k];});
   }
-  S.habits.forEach(h=>{h.streak=h.done?(h.streak||0)+1:0;h.done=false;});
+  S.habits.forEach(h=>{const b=h.streak||0;h.streak=h.done?b+1:0;S.ayer.h[h.id]=seguido?[b+1,0]:[h.streak+1,h.streak];h.done=false;});
   S.todayXP=0;S.todayCoreXP=0;
   const ws=getWeeklySeed();
   if(S.weekSeed!==ws){S.weekXP=0;S.weekDays=0;S.weekHabits=0;S.weekCatXP={};S.weekSeed=ws;}
@@ -2073,16 +2078,23 @@ let filt='all';
 function setFilt(id){S.filterChangeCount=(S.filterChangeCount||0)+1;filt=id;renderTabs();renderHabits();}
 window.setFilt=setFilt;
 
+// Hoy / Ayer: solo se puede marcar el día anterior, nunca más atrás
+let dia='hoy';
+window.setDia=function(d){dia=d;renderHabits();};
 function renderHabits(){
-  const el=document.getElementById('hList');
+  const el=document.getElementById('hList'),ay=dia==='ayer';
+  const yd=new Date();yd.setDate(yd.getDate()-1);
+  document.getElementById('diaEl').innerHTML=[['hoy','Hoy'],['ayer','Ayer · '+yd.toLocaleDateString('es-MX',{weekday:'short',day:'numeric'})]].map(([k,l])=>
+    `<button class="tab${dia===k?' active':''}" aria-pressed="${dia===k}" onclick="setDia('${k}')"><span class="tab-in"><span>${l}</span></span></button>`).join('');
+  const yLog=(S.habitLog||{})[ayerKey()]||[],hecho=h=>ay?yLog.includes(h.name):!!h.done;
   const hs=filt==='all'?S.habits:S.habits.filter(h=>h.cat===filt);
-  document.getElementById('listLbl').textContent=filt==='all'?'Todos los hábitos':getCat(filt).label;
+  document.getElementById('listLbl').textContent=(ay?'Ayer · ':'')+(filt==='all'?'Todos los hábitos':getCat(filt).label);
   if(!hs.length){el.innerHTML='<div class="empty">No hay hábitos aquí — agrégalos abajo</div>';return;}
   // Fila: casilla (izq.) · ícono del usuario · nombre y datos · borrar (der., separado)
   el.innerHTML=hs.map(h=>{
-    const cat=getCat(h.cat),dl=h.xp===1?'Normal':h.xp===2?'Difícil':'Épico',n=esc(h.name);
-    return`<div class="hrow${h.done?' done':''}">
-      <button class="check-btn" aria-pressed="${!!h.done}" aria-label="${h.done?'Desmarcar':'Marcar como hecho'}: ${n}" onclick="togH(${h.id})"><span class="ck">${UI_ICON.check}</span></button>
+    const cat=getCat(h.cat),dl=h.xp===1?'Normal':h.xp===2?'Difícil':'Épico',n=esc(h.name),ok=hecho(h);
+    return`<div class="hrow${ok?' done':''}">
+      <button class="check-btn" aria-pressed="${ok}" aria-label="${ok?'Desmarcar':'Marcar como hecho'}${ay?' ayer':''}: ${n}" onclick="${ay?'togY':'togH'}(${h.id})"><span class="ck">${UI_ICON.check}</span></button>
       <span class="hicon" aria-hidden="true"><span class="emo">${h.emoji}</span></span>
       <div class="hinfo">
         <div class="hname">${n}</div>
@@ -2093,7 +2105,7 @@ function renderHabits(){
           ${h.note?'<span class="hnote">'+esc(h.note)+'</span>':''}
         </div>
       </div>
-      <button class="del-btn" aria-label="Eliminar hábito" title="Eliminar hábito" onclick="delH(${h.id})">${UI_ICON.trash}</button>
+      ${ay?'':`<button class="del-btn" aria-label="Eliminar hábito" title="Eliminar hábito" onclick="delH(${h.id})">${UI_ICON.trash}</button>`}
     </div>`;
   }).join('');
 }
@@ -2180,6 +2192,35 @@ window.togH=function(id){
   if(checkAchievements())scheduleSave();
   render();
   if(h.done)fxRow(document.querySelector('.check-btn[onclick="togH('+id+')"]'),h.xp);
+};
+
+// Marcar/desmarcar AYER: XP, registro de ayer y rachas (con lo que guardó dayReset en S.ayer).
+// ponytail: no devuelve el -0.5 por categoría ni lostDays si ayer se completa tarde.
+window.togY=function(id){
+  const h=S.habits.find(x=>x.id===id);if(!h)return;
+  const yKey=ayerKey();
+  if(!S.habitLog)S.habitLog={};if(!S.habitHistory)S.habitHistory={};
+  const log=S.habitLog[yKey]||[],on=!log.includes(h.name);
+  const coreDe=l=>S.habits.filter(x=>l.includes(x.name)).reduce((s,x)=>s+x.xp,0);
+  // Sin foto de dayReset (se abrió antes de esta versión o hábito nuevo): sin castigo
+  if(!S.ayer||S.ayer.key!==yKey){const st=S.streak||0;S.ayer={key:yKey,s:coreDe(log)>=DAILY_CORE?[st,Math.max(0,st-1)]:[st+1,st],h:{}};}
+  if(!S.ayer.h[h.id]){const st=h.streak||0;S.ayer.h[h.id]=on?[st+1,st]:[st,Math.max(0,st-1)];}
+  const prevLv=getLv(S.totalXP).lv,d=on?h.xp:-h.xp;
+  const nl=S.habitLog[yKey]=on?[...log,h.name]:log.filter(x=>x!==h.name);
+  S.habitHistory[yKey]=nl.length;
+  S.totalXP=Math.max(0,S.totalXP+d);S.catXP[h.cat]=Math.max(0,(S.catXP[h.cat]||0)+d);
+  if(new Date().getDay()!==1){ // ayer cae en esta semana (la semana arranca el lunes)
+    S.weekXP=Math.max(0,(S.weekXP||0)+d);S.weekHabits=Math.max(0,(S.weekHabits||0)+(on?1:-1));
+    if(!S.weekCatXP)S.weekCatXP={};S.weekCatXP[h.cat]=Math.max(0,(S.weekCatXP[h.cat]||0)+d);
+  }
+  h.streak=S.ayer.h[h.id][on?0:1];
+  S.streak=S.ayer.s[coreDe(nl)>=DAILY_CORE?0:1];
+  const newLv=getLv(S.totalXP).lv;if(newLv>prevLv)showBanner(newLv);
+  if(!S.lockedArchetype&&newLv>=10)lockArchetype();
+  scheduleSave();
+  if(checkAchievements())scheduleSave();
+  render();
+  if(on)fxRow(document.querySelector('.check-btn[onclick="togY('+id+')"]'),h.xp);
 };
 
 window.delH=function(id){
