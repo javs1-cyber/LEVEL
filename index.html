@@ -1881,9 +1881,10 @@ function getWeeklySeed(){
 // ── Day reset ──
 function ayerKey(){const d=new Date();d.setDate(d.getDate()-1);return d.toDateString();}
 // Lo que decide la meta del día que se cierra, a partir de P (S.ayer.P). Deshace el castigo anterior antes de aplicar el nuevo.
+function devolverCastigo(A){A.pen.forEach(p=>{S.catXP[p.c]=(S.catXP[p.c]||0)+p.dc;S.totalXP+=p.dt;});A.pen=[];}
 function cierre(hit,cats){
   const A=S.ayer,P=A.P;
-  A.pen.forEach(p=>{S.catXP[p.c]=(S.catXP[p.c]||0)+p.dc;S.totalXP+=p.dt;});A.pen=[];
+  devolverCastigo(A);
   S.silentDays=(hit&&!P.perfil)?P.silentDays+1:0;
   if(S.silentDays>=7) S.h_silent7=true;
   S.streakLostAt=P.streakLostAt;S.streakRecoveries=P.streakRecoveries;
@@ -1895,7 +1896,7 @@ function cierre(hit,cats){
   S.streak=hit?P.streak+1:0;
   S.lostDays=P.lostDays+(hit?0:1);
   if(P.weekDays!=null) S.weekDays=P.weekDays+(hit?1:0);
-  if(!hit) new Set(S.habits.map(h=>h.cat)).forEach(c=>{
+  if(!hit) P.cats.forEach(c=>{ // solo las categorías que existían al cerrar el día
     if(cats.has(c))return;
     const dc=Math.min(0.5,S.catXP[c]||0),dt=Math.min(0.5,S.totalXP);
     S.catXP[c]=(S.catXP[c]||0)-dc;S.totalXP-=dt;A.pen.push({c,dc,dt});
@@ -1912,7 +1913,8 @@ function dayReset(){
   const yKey=ayerKey(),seguido=S.lastDate===yKey;
   // Cómo estaba todo antes del cierre: cierre() lo usa, y togY lo vuelve a correr si ayer cambia
   const P={hoy:today,perfil:!!S.profileOpenedToday,silentDays:S.silentDays||0,streakLostAt:S.streakLostAt||null,
-    streakRecoveries:S.streakRecoveries||0,streak:S.streak||0,lostDays:S.lostDays||0,weekDays:S.weekDays||0};
+    streakRecoveries:S.streakRecoveries||0,streak:S.streak||0,lostDays:S.lostDays||0,weekDays:S.weekDays||0,
+    cats:[...new Set(S.habits.map(h=>h.cat))]};
   S.profileOpenedToday=false;
   if(S.firstMarkMin!=null){
     const same=S.prevMarkMin!=null&&Math.abs(S.firstMarkMin-S.prevMarkMin)<=30;
@@ -2228,6 +2230,7 @@ window.togY=function(id){
   if(on){A.done=[...A.done,h.id];A.nom[h.id]=[h.name,h.xp,h.cat];}else A.done=A.done.filter(x=>x!==h.id);
   const hs=A.done.map(x=>A.nom[x]); // [nombre, xp, categoría] de cada hábito hecho ayer
   S.habitLog[yKey]=[...A.otros,...hs.map(x=>x[0])];S.habitHistory[yKey]=S.habitLog[yKey].length;
+  if(A.seguido)devolverCastigo(A); // antes de mover el XP, para que el tope en 0 no se coma la devolución
   S.totalXP=Math.max(0,S.totalXP+d);S.catXP[cat]=Math.max(0,(S.catXP[cat]||0)+d);
   if(mismaSemana){
     S.weekXP=Math.max(0,(S.weekXP||0)+d);S.weekHabits=Math.max(0,(S.weekHabits||0)+(on?1:-1));
