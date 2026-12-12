@@ -1882,8 +1882,10 @@ function getWeeklySeed(){
 function ayerKey(){const d=new Date();d.setDate(d.getDate()-1);return d.toDateString();}
 // Lo que decide la meta del día que se cierra, a partir de P (S.ayer.P). Deshace el castigo anterior antes de aplicar el nuevo.
 function devolverCastigo(A){A.pen.forEach(p=>{S.catXP[p.c]=(S.catXP[p.c]||0)+p.dc;S.totalXP+=p.dt;});A.pen=[];}
-function cierre(hit,cats){
-  const A=S.ayer,P=A.P;
+// XP de hábitos de ayer que cambió por categoría desde el cierre (hs = [nombre, xp, categoría] hechos ahora)
+function difAyer(P,hs){const d={};hs.forEach(x=>d[x[2]]=(d[x[2]]||0)+x[1]);Object.keys(P.hc0).forEach(c=>d[c]=(d[c]||0)-P.hc0[c]);return d;}
+function cierre(hit,hs){
+  const A=S.ayer,P=A.P,cats=new Set(hs.map(x=>x[2])),dif=difAyer(P,hs);
   devolverCastigo(A);
   S.silentDays=(hit&&!P.perfil)?P.silentDays+1:0;
   if(S.silentDays>=7) S.h_silent7=true;
@@ -1896,12 +1898,13 @@ function cierre(hit,cats){
   S.streak=hit?P.streak+1:0;
   S.lostDays=P.lostDays+(hit?0:1);
   if(P.weekDays!=null) S.weekDays=P.weekDays+(hit?1:0);
-  // -0.5 por categoría sin hábito, con las categorías y saldos del cierre (no se come XP ganado después)
-  let t=P.tot0;
+  // -0.5 por categoría sin hábito, con las categorías del cierre y los saldos que habría tenido con las marcas
+  // corregidas (no se come XP ganado después)
+  let t=P.tot0+Object.values(dif).reduce((s,v)=>s+v,0);
   if(!hit) P.cats.forEach(c=>{
     if(cats.has(c))return;
-    const dt0=Math.min(0.5,t);t-=dt0;
-    const dc=Math.min(0.5,P.cat0[c]||0,S.catXP[c]||0),dt=Math.min(dt0,S.totalXP);
+    const dt0=Math.min(0.5,Math.max(0,t));t-=dt0;
+    const dc=Math.min(0.5,Math.max(0,(P.cat0[c]||0)+(dif[c]||0)),S.catXP[c]||0),dt=Math.min(dt0,S.totalXP);
     S.catXP[c]=(S.catXP[c]||0)-dc;S.totalXP-=dt;A.pen.push({c,dc,dt});
   });
   A.hit=hit;
@@ -1917,7 +1920,8 @@ function dayReset(){
   // Cómo estaba todo antes del cierre: cierre() lo usa, y togY lo vuelve a correr si ayer cambia
   const P={hoy:today,perfil:!!S.profileOpenedToday,silentDays:S.silentDays||0,streakLostAt:S.streakLostAt||null,
     streakRecoveries:S.streakRecoveries||0,streak:S.streak||0,lostDays:S.lostDays||0,weekDays:S.weekDays||0,
-    cats:[...new Set(S.habits.map(h=>h.cat))],ids:S.habits.map(h=>h.id),tot0:S.totalXP||0,cat0:{...S.catXP}};
+    cats:[...new Set(S.habits.map(h=>h.cat))],ids:S.habits.map(h=>h.id),tot0:S.totalXP||0,cat0:{...S.catXP},dia:S.todayXP||0,
+    hc0:S.habits.filter(h=>h.done).reduce((o,h)=>(o[h.cat]=(o[h.cat]||0)+h.xp,o),{})}; // XP de hábitos por categoría al cerrar
   S.profileOpenedToday=false;
   if(S.firstMarkMin!=null){
     const same=S.prevMarkMin!=null&&Math.abs(S.firstMarkMin-S.prevMarkMin)<=30;
@@ -1931,7 +1935,7 @@ function dayReset(){
   S.ayer={key:yKey,seguido,fija:false,otros:[],P,pen:[],hit:coreReached,s:[0,0],h:{},
     done:seguido?hechos.map(h=>h.id):[],nom:seguido?Object.fromEntries(hechos.map(h=>[h.id,[h.name,h.xp,h.cat]])):{}, // por id: se repiten nombres y se borran hábitos
     extra:seguido?DAILY_POOL.filter(m=>(S.claimedMissions||{})['d_'+ySeed+'_'+m.id]).reduce((s,m)=>s+m.xp,0):0}; // misiones diarias de ayer (sin el tope de 5)
-  cierre(coreReached,new Set(hechos.map(h=>h.cat)));
+  cierre(coreReached,hechos.map(h=>[h.name,h.xp,h.cat]));
   if(!seguido){S.ayer.s=[S.streak+1,S.streak];S.ayer.hit=false;} // ayer no se abrió: marcarlo tarde suma, no castiga
   S.totalDays=(S.totalDays||0)+1;
   // Save yesterday's final habit count BEFORE resetting done flags
@@ -2241,14 +2245,16 @@ window.togY=function(id){
   }
   h.streak=A.h[h.id][on?0:1];
   const xpAyer=A.extra+hs.reduce((s,x)=>s+x[1],0),hit=xpAyer>=DAILY_CORE;
-  if(A.seguido) cierre(hit,new Set(hs.map(x=>x[2])));           // ayer se cerró de verdad: se vuelve a cerrar
+  if(A.seguido) cierre(hit,hs);                                    // ayer se cerró de verdad: se vuelve a cerrar
   else if(!A.fija){                                                // ayer no se abrió: solo suma
     S.streak=A.s[hit?0:1];
     if(hit!==A.hit&&mismaSemana)S.weekDays=Math.max(0,(S.weekDays||0)+(hit?1:-1));
     A.hit=hit;
   }
   const ids=A.P.ids; // hábitos que existían ayer (sin foto no se sabe: no cuenta como día completo)
-  trackDailyAchievements(hs.map(x=>({cat:x[2]})),xpAyer,false,!!ids&&ids.length>0&&ids.every(x=>A.done.includes(x)));
+  // XP completo de ayer (contratos y misiones incluidos) = el del cierre + lo que cambió en hábitos
+  const xpDia=A.seguido?A.P.dia+Object.values(difAyer(A.P,hs)).reduce((s,v)=>s+v,0):xpAyer;
+  trackDailyAchievements(hs.map(x=>({cat:x[2]})),xpDia,false,!!ids&&ids.length>0&&ids.every(x=>A.done.includes(x)));
   const newLv=getLv(S.totalXP).lv;if(newLv>prevLv)showBanner(newLv);
   if(!S.lockedArchetype&&newLv>=10)lockArchetype();
   scheduleSave();
