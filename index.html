@@ -1896,9 +1896,12 @@ function cierre(hit,cats){
   S.streak=hit?P.streak+1:0;
   S.lostDays=P.lostDays+(hit?0:1);
   if(P.weekDays!=null) S.weekDays=P.weekDays+(hit?1:0);
-  if(!hit) P.cats.forEach(c=>{ // solo las categorías que existían al cerrar el día
+  // -0.5 por categoría sin hábito, con las categorías y saldos del cierre (no se come XP ganado después)
+  let t=P.tot0;
+  if(!hit) P.cats.forEach(c=>{
     if(cats.has(c))return;
-    const dc=Math.min(0.5,S.catXP[c]||0),dt=Math.min(0.5,S.totalXP);
+    const dt0=Math.min(0.5,t);t-=dt0;
+    const dc=Math.min(0.5,P.cat0[c]||0,S.catXP[c]||0),dt=Math.min(dt0,S.totalXP);
     S.catXP[c]=(S.catXP[c]||0)-dc;S.totalXP-=dt;A.pen.push({c,dc,dt});
   });
   A.hit=hit;
@@ -1914,7 +1917,7 @@ function dayReset(){
   // Cómo estaba todo antes del cierre: cierre() lo usa, y togY lo vuelve a correr si ayer cambia
   const P={hoy:today,perfil:!!S.profileOpenedToday,silentDays:S.silentDays||0,streakLostAt:S.streakLostAt||null,
     streakRecoveries:S.streakRecoveries||0,streak:S.streak||0,lostDays:S.lostDays||0,weekDays:S.weekDays||0,
-    cats:[...new Set(S.habits.map(h=>h.cat))]};
+    cats:[...new Set(S.habits.map(h=>h.cat))],ids:S.habits.map(h=>h.id),tot0:S.totalXP||0,cat0:{...S.catXP}};
   S.profileOpenedToday=false;
   if(S.firstMarkMin!=null){
     const same=S.prevMarkMin!=null&&Math.abs(S.firstMarkMin-S.prevMarkMin)<=30;
@@ -2244,7 +2247,8 @@ window.togY=function(id){
     if(hit!==A.hit&&mismaSemana)S.weekDays=Math.max(0,(S.weekDays||0)+(hit?1:-1));
     A.hit=hit;
   }
-  trackDailyAchievements(hs.map(x=>({cat:x[2]})),xpAyer,false);
+  const ids=A.P.ids; // hábitos que existían ayer (sin foto no se sabe: no cuenta como día completo)
+  trackDailyAchievements(hs.map(x=>({cat:x[2]})),xpAyer,false,!!ids&&ids.length>0&&ids.every(x=>A.done.includes(x)));
   const newLv=getLv(S.totalXP).lv;if(newLv>prevLv)showBanner(newLv);
   if(!S.lockedArchetype&&newLv>=10)lockArchetype();
   scheduleSave();
@@ -2569,7 +2573,7 @@ function trackTimeAchievements(){
 }
 
 // done/dayXP de hoy por omisión; togY manda los de ayer con enVivo=false (sin los logros que dependen de la hora)
-function trackDailyAchievements(done=S.habits.filter(h=>h.done),dayXP=S.todayXP||0,enVivo=true){
+function trackDailyAchievements(done=S.habits.filter(h=>h.done),dayXP=S.todayXP||0,enVivo=true,todos=done.length===S.habits.length&&S.habits.length>0){
   const doneCats=new Set(done.map(h=>h.cat));
   // 6 categories in one day
   if(doneCats.size>=6) S.beCompleteUnlocked=true;
@@ -2578,11 +2582,11 @@ function trackDailyAchievements(done=S.habits.filter(h=>h.done),dayXP=S.todayXP|
   // 12 habits
   if(done.length>=12) S.h_dozen=true;
   if(done.length>=10) S.h_marathon=true;
-  if(S.lockedArchetype==='espiritual_habilidades'&&done.length===S.habits.length&&S.habits.length>0) S.h_zenPerfect=true;
+  if(S.lockedArchetype==='espiritual_habilidades'&&todos) S.h_zenPerfect=true;
   // 3 exact categories
   if(doneCats.size===3) S.h_triple=true;
   // All habits done
-  if(done.length===S.habits.length&&S.habits.length>0) S.perfectDayUnlocked=true;
+  if(todos) S.perfectDayUnlocked=true;
   // 15 XP in a day
   if(dayXP>=15) S.superHumanUnlocked=true;
   // Shadow army: 6 habits from 6 different cats
