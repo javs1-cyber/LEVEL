@@ -1898,6 +1898,7 @@ function cierre(hit,hs){
   }
   if(!hit&&P.streak>=3) S.streakLostAt=P.hoy;
   S.streak=hit?P.streak+1:0;
+  S.maxStreak=Math.max(P.maxStreak||0,S.streak); // marcar y desmarcar ayer no deja la máxima inflada
   S.lostDays=P.lostDays+(hit?0:1);
   if(P.weekDays!=null) S.weekDays=P.weekDays+(hit?1:0);
   // -0.5 por categoría sin hábito, con las categorías del cierre y los saldos que habría tenido con las marcas
@@ -1921,7 +1922,7 @@ function dayReset(){
   const yKey=ayerKey(),seguido=S.lastDate===yKey;
   // Cómo estaba todo antes del cierre: cierre() lo usa, y togY lo vuelve a correr si ayer cambia
   const P={hoy:today,perfil:!!S.profileOpenedToday,silentDays:S.silentDays||0,streakLostAt:S.streakLostAt||null,
-    streakRecoveries:S.streakRecoveries||0,streak:S.streak||0,lostDays:S.lostDays||0,weekDays:S.weekDays||0,
+    streakRecoveries:S.streakRecoveries||0,streak:S.streak||0,maxStreak:S.maxStreak||0,lostDays:S.lostDays||0,weekDays:S.weekDays||0,
     cats:[...new Set(S.habits.map(h=>h.cat))],ids:S.habits.map(h=>h.id),tot0:S.totalXP||0,cat0:{...S.catXP},dia:S.todayXP||0,
     hc0:S.habits.filter(h=>h.done).reduce((o,h)=>(o[h.cat]=(o[h.cat]||0)+h.xp,o),{})}; // XP de hábitos por categoría al cerrar
   S.profileOpenedToday=false;
@@ -1936,7 +1937,8 @@ function dayReset(){
   // Foto de ayer para togY. Todas las llaves siempre: se guarda con merge y no debe quedar nada de otro día.
   S.ayer={key:yKey,seguido,fija:false,otros:[],P,pen:[],hit:coreReached,s:[0,0],h:{},
     done:seguido?hechos.map(h=>h.id):[],nom:seguido?Object.fromEntries(hechos.map(h=>[h.id,[h.name,h.xp,h.cat]])):{}, // por id: se repiten nombres y se borran hábitos
-    extra:seguido?DAILY_POOL.filter(m=>(S.claimedMissions||{})['d_'+ySeed+'_'+m.id]).reduce((s,m)=>s+m.xp,0):0}; // misiones diarias de ayer (sin el tope de 5)
+    // misiones diarias de ayer (sin el tope de 5); d12 no: es el premio por llegar a la meta, no cuenta para llegar
+    extra:seguido?DAILY_POOL.filter(m=>m.id!=='d12'&&(S.claimedMissions||{})['d_'+ySeed+'_'+m.id]).reduce((s,m)=>s+m.xp,0):0};
   cierre(coreReached,hechos.map(h=>[h.name,h.xp,h.cat]));
   if(!seguido){S.ayer.s=[S.streak+1,S.streak];S.ayer.hit=false;} // ayer no se abrió: marcarlo tarde suma, no castiga
   S.totalDays=(S.totalDays||0)+1;
