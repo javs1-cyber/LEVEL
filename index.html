@@ -1905,8 +1905,8 @@ function cierre(hit,hs){
   let t=P.tot0+Object.values(dif).reduce((s,v)=>s+v,0);
   if(!hit) P.cats.forEach(c=>{
     if(cats.has(c))return;
-    const dt0=Math.min(0.5,Math.max(0,t));t-=dt0;
-    const dc=Math.min(0.5,Math.max(0,(P.cat0[c]||0)+(dif[c]||0)),S.catXP[c]||0),dt=Math.min(dt0,S.totalXP);
+    const dt=Math.min(0.5,Math.max(0,t));t-=dt; // mismo tope en 0 que el cierre original, pero con los saldos de ayer
+    const dc=Math.min(0.5,Math.max(0,(P.cat0[c]||0)+(dif[c]||0)));
     S.catXP[c]=(S.catXP[c]||0)-dc;S.totalXP-=dt;A.pen.push({c,dc,dt});
   });
   A.hit=hit;
@@ -1934,7 +1934,7 @@ function dayReset(){
   S.firstMarkMin=null;
   const hechos=S.habits.filter(h=>h.done),yd=new Date(yKey),ySeed=yd.getFullYear()*10000+yd.getMonth()*100+yd.getDate();
   // Foto de ayer para togY. Todas las llaves siempre: se guarda con merge y no debe quedar nada de otro día.
-  S.ayer={key:yKey,seguido,fija:false,otros:[],P,pen:[],deb:{},hit:coreReached,s:[0,0],h:{},
+  S.ayer={key:yKey,seguido,fija:false,otros:[],P,pen:[],hit:coreReached,s:[0,0],h:{},
     done:seguido?hechos.map(h=>h.id):[],nom:seguido?Object.fromEntries(hechos.map(h=>[h.id,[h.name,h.xp,h.cat]])):{}, // por id: se repiten nombres y se borran hábitos
     extra:seguido?DAILY_POOL.filter(m=>(S.claimedMissions||{})['d_'+ySeed+'_'+m.id]).reduce((s,m)=>s+m.xp,0):0}; // misiones diarias de ayer (sin el tope de 5)
   cierre(coreReached,hechos.map(h=>[h.name,h.xp,h.cat]));
@@ -2119,7 +2119,7 @@ function renderHabits(){
   el.innerHTML=hs.map(h=>{
     const cat=getCat(h.cat),dl=h.xp===1?'Normal':h.xp===2?'Difícil':'Épico',n=esc(h.name),ok=hecho(h);
     return`<div class="hrow${ok?' done':''}">
-      <button class="check-btn" aria-pressed="${ok}" aria-label="${ok?'Desmarcar':'Marcar como hecho'}${ay?' ayer':''}: ${n}" onclick="${ay?'togY':'togH'}(${h.id})"><span class="ck">${UI_ICON.check}</span></button>
+      <button class="check-btn" aria-pressed="${ok}" aria-label="${ok?'Desmarcar':'Marcar como hecho'}${ay?' ayer':''}: ${n}" onclick="${ay?`togY(${h.id},'${ayerKey()}')`:`togH(${h.id})`}"><span class="ck">${UI_ICON.check}</span></button>
       <span class="hicon" aria-hidden="true"><span class="emo">${h.emoji}</span></span>
       <div class="hinfo">
         <div class="hname">${n}</div>
@@ -2220,17 +2220,19 @@ window.togH=function(id){
 };
 
 // Marcar/desmarcar AYER: XP, registro, rachas, días y logros del día (con la foto que dejó dayReset en S.ayer).
-window.togY=function(id){
+window.togY=function(id,vista){
   dayReset(); // si la app quedó abierta desde antes de medianoche, primero se cierra ese día
   const h=S.habits.find(x=>x.id===id);if(!h)return;
   const yKey=ayerKey();
+  if(vista&&vista!==yKey){render();return;} // la pantalla mostraba otro «ayer»: se actualiza y no se toca nada
   if(!S.habitLog)S.habitLog={};if(!S.habitHistory)S.habitHistory={};
   // Sin foto (el día se cerró con la versión anterior): solo XP, registro y racha del hábito.
   // Cada nombre del registro va a un solo hábito, para no contar dos veces un nombre repetido.
+  // Si ayer no tiene nada registrado (cuenta nueva o día sin marcas) se trata como día no abierto: suma, no castiga.
   if(!S.ayer||S.ayer.key!==yKey){
-    const libres=[...S.habits],nom={},otros=[];
-    (S.habitLog[yKey]||[]).forEach(n=>{const i=libres.findIndex(x=>x.name===n);if(i<0){otros.push(n);return;}const x=libres.splice(i,1)[0];nom[x.id]=[x.name,x.xp,x.cat];});
-    S.ayer={key:yKey,seguido:false,fija:true,P:{},pen:[],deb:{},hit:false,s:[0,0],extra:0,h:{},done:Object.keys(nom).map(Number),nom,otros};
+    const log=S.habitLog[yKey]||[],libres=[...S.habits],nom={},otros=[],st=S.streak||0;
+    log.forEach(n=>{const i=libres.findIndex(x=>x.name===n);if(i<0){otros.push(n);return;}const x=libres.splice(i,1)[0];nom[x.id]=[x.name,x.xp,x.cat];});
+    S.ayer={key:yKey,seguido:false,fija:log.length>0,P:{},pen:[],hit:false,s:[st+1,st],extra:0,h:{},done:Object.keys(nom).map(Number),nom,otros};
   }
   const A=S.ayer,on=!A.done.includes(h.id);
   if(!A.h[h.id]){const st=h.streak||0;A.h[h.id]=on?[st+1,st]:[st,Math.max(0,st-1)];} // hábito nuevo: sin castigo
@@ -2240,13 +2242,11 @@ window.togY=function(id){
   const hs=A.done.map(x=>A.nom[x]); // [nombre, xp, categoría] de cada hábito hecho ayer
   S.habitLog[yKey]=[...A.otros,...hs.map(x=>x[0])];S.habitHistory[yKey]=S.habitLog[yKey].length;
   if(A.seguido)devolverCastigo(A); // antes de mover el XP, para que el tope en 0 no se coma la devolución
-  // Los saldos topan en 0: al desmarcar se guarda lo que de verdad se quitó y al volver a marcar se devuelve eso,
-  // así desmarcar y volver a marcar deja todo igual
+  // Suma o resta exacta, sin tope en 0: así cada casilla de ayer se deshace con la contraria y no depende del orden.
+  // ponytail: si hoy un contrato dejó el saldo en 0, quitar lo de ayer lo puede dejar negativo (es lo que se debe).
   if(!S.weekCatXP)S.weekCatXP={};
-  const cuentas=[[S,'totalXP'],[S.catXP,cat],...(mismaSemana?[[S,'weekXP'],[S.weekCatXP,cat]]:[])];
-  if(on){const q=A.deb[h.id];cuentas.forEach(([o,k],i)=>o[k]=(o[k]||0)+(q?q[i]:d));delete A.deb[h.id];}
-  else A.deb[h.id]=cuentas.map(([o,k])=>{const v=Math.min(-d,Math.max(0,o[k]||0));o[k]=(o[k]||0)-v;return v;});
-  if(mismaSemana)S.weekHabits=Math.max(0,(S.weekHabits||0)+(on?1:-1));
+  [[S,'totalXP'],[S.catXP,cat],...(mismaSemana?[[S,'weekXP'],[S.weekCatXP,cat]]:[])].forEach(([o,k])=>o[k]=(o[k]||0)+d);
+  if(mismaSemana)S.weekHabits=(S.weekHabits||0)+(on?1:-1);
   h.streak=A.h[h.id][on?0:1];
   const xpAyer=A.extra+hs.reduce((s,x)=>s+x[1],0),hit=xpAyer>=DAILY_CORE;
   if(A.seguido) cierre(hit,hs);                                    // ayer se cerró de verdad: se vuelve a cerrar
@@ -2264,7 +2264,7 @@ window.togY=function(id){
   scheduleSave();
   if(checkAchievements())scheduleSave();
   render();
-  if(on)fxRow(document.querySelector('.check-btn[onclick="togY('+id+')"]'),h.xp);
+  if(on)fxRow(document.querySelector('.check-btn[onclick^="togY('+id+',"]'),h.xp);
 };
 
 window.delH=function(id){
