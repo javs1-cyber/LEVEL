@@ -1905,10 +1905,11 @@ function dayReset(){
   // Para marcar ayer después (togY): racha si ayer se cumple [0] o no [1]. Si no se abrió ayer, no castiga.
   const yKey=ayerKey(),seguido=S.lastDate===yKey,base=S.streak||0;
   S.streak=coreReached?base+1:0;
-  const hechos=S.habits.filter(h=>h.done),hechosXP=hechos.reduce((s,h)=>s+h.xp,0);
-  S.ayer={key:yKey,seguido,s:seguido?[base+1,0]:[S.streak+1,S.streak],h:{},
-    done:seguido?hechos.map(h=>h.id):[],              // por id: los nombres se pueden repetir
-    extra:seguido?Math.max(0,(S.todayCoreXP||0)-hechosXP):0, // misiones diarias que sumaron a la meta
+  const hechos=seguido?S.habits.filter(h=>h.done):[],yd=new Date(yKey),ySeed=yd.getFullYear()*10000+yd.getMonth()*100+yd.getDate();
+  // Todas las llaves siempre: se guarda con merge y no debe quedar nada de otro día
+  S.ayer={key:yKey,seguido,fija:false,otros:[],s:seguido?[base+1,0]:[S.streak+1,S.streak],h:{},
+    done:hechos.map(h=>h.id),nom:Object.fromEntries(hechos.map(h=>[h.id,[h.name,h.xp]])), // por id + nombre/XP: se repiten nombres y se borran hábitos
+    extra:seguido?DAILY_POOL.filter(m=>(S.claimedMissions||{})['d_'+ySeed+'_'+m.id]).reduce((s,m)=>s+m.xp,0):0, // misiones diarias reclamadas ayer (sin el tope de 5)
     hit:seguido&&coreReached};
   S.totalDays=(S.totalDays||0)+1;
   if(!coreReached){
@@ -2207,13 +2208,16 @@ window.togY=function(id){
   const yKey=ayerKey();
   if(!S.habitLog)S.habitLog={};if(!S.habitHistory)S.habitHistory={};
   // Sin foto (el día se cerró con la versión anterior): solo XP, registro y racha del hábito
-  if(!S.ayer||S.ayer.key!==yKey){const log=S.habitLog[yKey]||[];S.ayer={key:yKey,fija:true,h:{},done:S.habits.filter(x=>log.includes(x.name)).map(x=>x.id)};}
+  if(!S.ayer||S.ayer.key!==yKey){
+    const log=S.habitLog[yKey]||[],m=S.habits.filter(x=>log.includes(x.name));
+    S.ayer={key:yKey,seguido:false,fija:true,s:[0,0],extra:0,hit:false,h:{},done:m.map(x=>x.id),
+      nom:Object.fromEntries(m.map(x=>[x.id,[x.name,x.xp]])),otros:log.filter(n=>!m.some(x=>x.name===n))};
+  }
   const A=S.ayer,on=!A.done.includes(h.id);
   if(!A.h[h.id]){const st=h.streak||0;A.h[h.id]=on?[st+1,st]:[st,Math.max(0,st-1)];} // hábito nuevo: sin castigo
-  const prevLv=getLv(S.totalXP).lv,d=on?h.xp:-h.xp,mismaSemana=new Date().getDay()!==1; // la semana arranca el lunes
-  A.done=on?[...A.done,h.id]:A.done.filter(x=>x!==h.id);
-  const hs=S.habits.filter(x=>A.done.includes(x.id));
-  S.habitLog[yKey]=hs.map(x=>x.name);S.habitHistory[yKey]=hs.length;
+  const prevLv=getLv(S.totalXP).lv,d=on?h.xp:-A.nom[h.id][1],mismaSemana=new Date().getDay()!==1; // la semana arranca el lunes
+  if(on){A.done=[...A.done,h.id];A.nom[h.id]=[h.name,h.xp];}else A.done=A.done.filter(x=>x!==h.id);
+  S.habitLog[yKey]=[...A.otros,...A.done.map(x=>A.nom[x][0])];S.habitHistory[yKey]=S.habitLog[yKey].length;
   S.totalXP=Math.max(0,S.totalXP+d);S.catXP[h.cat]=Math.max(0,(S.catXP[h.cat]||0)+d);
   if(mismaSemana){
     S.weekXP=Math.max(0,(S.weekXP||0)+d);S.weekHabits=Math.max(0,(S.weekHabits||0)+(on?1:-1));
@@ -2221,7 +2225,7 @@ window.togY=function(id){
   }
   h.streak=A.h[h.id][on?0:1];
   if(!A.fija){
-    const hit=(A.extra||0)+hs.reduce((s,x)=>s+x.xp,0)>=DAILY_CORE;
+    const hit=A.extra+A.done.reduce((s,x)=>s+A.nom[x][1],0)>=DAILY_CORE;
     S.streak=A.s[hit?0:1];
     if(hit!==A.hit){
       if(mismaSemana)S.weekDays=Math.max(0,(S.weekDays||0)+(hit?1:-1));
