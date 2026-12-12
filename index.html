@@ -1905,7 +1905,11 @@ function dayReset(){
   // Para marcar ayer después (togY): racha si ayer se cumple [0] o no [1]. Si no se abrió ayer, no castiga.
   const yKey=ayerKey(),seguido=S.lastDate===yKey,base=S.streak||0;
   S.streak=coreReached?base+1:0;
-  S.ayer={key:yKey,s:seguido?[base+1,0]:[S.streak+1,S.streak],h:{}};
+  const hechos=S.habits.filter(h=>h.done),hechosXP=hechos.reduce((s,h)=>s+h.xp,0);
+  S.ayer={key:yKey,seguido,s:seguido?[base+1,0]:[S.streak+1,S.streak],h:{},
+    done:seguido?hechos.map(h=>h.id):[],              // por id: los nombres se pueden repetir
+    extra:seguido?Math.max(0,(S.todayCoreXP||0)-hechosXP):0, // misiones diarias que sumaron a la meta
+    hit:seguido&&coreReached};
   S.totalDays=(S.totalDays||0)+1;
   if(!coreReached){
     const doneCats=new Set(S.habits.filter(h=>h.done).map(h=>h.cat));
@@ -2086,7 +2090,8 @@ function renderHabits(){
   const yd=new Date();yd.setDate(yd.getDate()-1);
   document.getElementById('diaEl').innerHTML=[['hoy','Hoy'],['ayer','Ayer · '+yd.toLocaleDateString('es-MX',{weekday:'short',day:'numeric'})]].map(([k,l])=>
     `<button class="tab${dia===k?' active':''}" aria-pressed="${dia===k}" onclick="setDia('${k}')"><span class="tab-in"><span>${l}</span></span></button>`).join('');
-  const yLog=(S.habitLog||{})[ayerKey()]||[],hecho=h=>ay?yLog.includes(h.name):!!h.done;
+  const yLog=(S.habitLog||{})[ayerKey()]||[],A=S.ayer&&S.ayer.key===ayerKey()?S.ayer:null;
+  const hecho=h=>ay?(A?A.done.includes(h.id):yLog.includes(h.name)):!!h.done;
   const hs=filt==='all'?S.habits:S.habits.filter(h=>h.cat===filt);
   document.getElementById('listLbl').textContent=(ay?'Ayer · ':'')+(filt==='all'?'Todos los hábitos':getCat(filt).label);
   if(!hs.length){el.innerHTML='<div class="empty">No hay hábitos aquí — agrégalos abajo</div>';return;}
@@ -2194,27 +2199,36 @@ window.togH=function(id){
   if(h.done)fxRow(document.querySelector('.check-btn[onclick="togH('+id+')"]'),h.xp);
 };
 
-// Marcar/desmarcar AYER: XP, registro de ayer y rachas (con lo que guardó dayReset en S.ayer).
-// ponytail: no devuelve el -0.5 por categoría ni lostDays si ayer se completa tarde.
+// Marcar/desmarcar AYER: XP, registro de ayer, rachas y días de la semana (con la foto que dejó dayReset en S.ayer).
+// ponytail: no devuelve el -0.5 por categoría si ayer se completa tarde.
 window.togY=function(id){
+  dayReset(); // si la app quedó abierta desde antes de medianoche, primero se cierra ese día
   const h=S.habits.find(x=>x.id===id);if(!h)return;
   const yKey=ayerKey();
   if(!S.habitLog)S.habitLog={};if(!S.habitHistory)S.habitHistory={};
-  const log=S.habitLog[yKey]||[],on=!log.includes(h.name);
-  const coreDe=l=>S.habits.filter(x=>l.includes(x.name)).reduce((s,x)=>s+x.xp,0);
-  // Sin foto de dayReset (se abrió antes de esta versión o hábito nuevo): sin castigo
-  if(!S.ayer||S.ayer.key!==yKey){const st=S.streak||0;S.ayer={key:yKey,s:coreDe(log)>=DAILY_CORE?[st,Math.max(0,st-1)]:[st+1,st],h:{}};}
-  if(!S.ayer.h[h.id]){const st=h.streak||0;S.ayer.h[h.id]=on?[st+1,st]:[st,Math.max(0,st-1)];}
-  const prevLv=getLv(S.totalXP).lv,d=on?h.xp:-h.xp;
-  const nl=S.habitLog[yKey]=on?[...log,h.name]:log.filter(x=>x!==h.name);
-  S.habitHistory[yKey]=nl.length;
+  // Sin foto (el día se cerró con la versión anterior): solo XP, registro y racha del hábito
+  if(!S.ayer||S.ayer.key!==yKey){const log=S.habitLog[yKey]||[];S.ayer={key:yKey,fija:true,h:{},done:S.habits.filter(x=>log.includes(x.name)).map(x=>x.id)};}
+  const A=S.ayer,on=!A.done.includes(h.id);
+  if(!A.h[h.id]){const st=h.streak||0;A.h[h.id]=on?[st+1,st]:[st,Math.max(0,st-1)];} // hábito nuevo: sin castigo
+  const prevLv=getLv(S.totalXP).lv,d=on?h.xp:-h.xp,mismaSemana=new Date().getDay()!==1; // la semana arranca el lunes
+  A.done=on?[...A.done,h.id]:A.done.filter(x=>x!==h.id);
+  const hs=S.habits.filter(x=>A.done.includes(x.id));
+  S.habitLog[yKey]=hs.map(x=>x.name);S.habitHistory[yKey]=hs.length;
   S.totalXP=Math.max(0,S.totalXP+d);S.catXP[h.cat]=Math.max(0,(S.catXP[h.cat]||0)+d);
-  if(new Date().getDay()!==1){ // ayer cae en esta semana (la semana arranca el lunes)
+  if(mismaSemana){
     S.weekXP=Math.max(0,(S.weekXP||0)+d);S.weekHabits=Math.max(0,(S.weekHabits||0)+(on?1:-1));
     if(!S.weekCatXP)S.weekCatXP={};S.weekCatXP[h.cat]=Math.max(0,(S.weekCatXP[h.cat]||0)+d);
   }
-  h.streak=S.ayer.h[h.id][on?0:1];
-  S.streak=S.ayer.s[coreDe(nl)>=DAILY_CORE?0:1];
+  h.streak=A.h[h.id][on?0:1];
+  if(!A.fija){
+    const hit=(A.extra||0)+hs.reduce((s,x)=>s+x.xp,0)>=DAILY_CORE;
+    S.streak=A.s[hit?0:1];
+    if(hit!==A.hit){
+      if(mismaSemana)S.weekDays=Math.max(0,(S.weekDays||0)+(hit?1:-1));
+      if(A.seguido)S.lostDays=Math.max(0,(S.lostDays||0)+(hit?-1:1));
+      A.hit=hit;
+    }
+  }
   const newLv=getLv(S.totalXP).lv;if(newLv>prevLv)showBanner(newLv);
   if(!S.lockedArchetype&&newLv>=10)lockArchetype();
   scheduleSave();
