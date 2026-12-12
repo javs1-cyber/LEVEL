@@ -97,7 +97,7 @@
   const BURST=[[-70,-90,0],[60,-110,.05],[-40,-150,.1],[85,-60,.02],[-95,-30,.08],[30,-170,.12],[100,-120,.15],[-110,-100,.04],[10,-120,.09],[-20,-60,.13],[70,-20,.06],[-60,-170,.11]];
   // Escalones con video en loop (Gemini/Veo, 9:16, la pintura ajustada a lo alto): va encima de la imagen,
   // con el mismo filtro de tinte, y solo aparece cuando ya está reproduciendo (si falla queda la imagen).
-  const VIDS=[0];
+  const VIDS=[]; // body-t0.mp4 trae el fondo pintado viejo (sin alfa): tapaba la figura recortada. Volver a [0] con un video sin fondo
   const vid=(t,id)=>VIDS.includes(t)&&!matchMedia('(prefers-reduced-motion: reduce)').matches?
     '<span class="lpb-vid"><video src="img/body-t'+t+'.mp4" autoplay loop muted playsinline preload="auto" aria-hidden="true" '+
     'style="filter:url(#'+id+'h)" onplaying="this.parentNode.classList.add(\'on\')"></video></span>':'';
@@ -139,7 +139,7 @@
 
   // Gestos: act(contenedor, nombre) pone .act-<nombre> en el .lpb un rato; el CSS de la app hace el movimiento.
   // poder · balanceo · agacharse (de vez en cuando o al tocarlo) · salto (hábito marcado) · nivel (subida de nivel)
-  const ACTS={poder:1700,balanceo:2500,agacharse:1400,salto:1200,nivel:2800};
+  const ACTS={poder:1700,balanceo:2500,agacharse:1400,salto:1600,nivel:2800}; // ms ≥ la animación más larga del gesto
   function act(root,name){
     const el=root&&root.querySelector('.lpb');
     if(!el||!ACTS[name]||matchMedia('(prefers-reduced-motion: reduce)').matches)return;

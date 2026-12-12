@@ -1745,7 +1745,7 @@ let gestoPend=null;
 function gesto(n){
   if(n==='nivel'||(n==='salto'&&gestoPend!=='nivel'))gestoPend=n;
   const visible=curSec==='cazador'&&document.visibilityState==='visible'&&!document.getElementById('banner').classList.contains('show');
-  if(!visible||!window.LevelPortrait)return;
+  if(!visible||!window.LevelPortrait?.act)return; // portrait.js viejo en caché: sin gestos, sin error
   const g=gestoPend||n;gestoPend=null;
   if(g)LevelPortrait.act(document.getElementById('heroPortrait'),g);
 }
