@@ -6,7 +6,7 @@
 // Claude lee y escribe lo mismo con ~/.claude/skills/buenos-dias/nivel.py (mismas llaves que PREGUNTAS).
 import { getApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, runTransaction, deleteField } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 // num: se guarda el número de la opción (1 = la primera), para ver tendencias. multi: lista de textos.
 const PREGUNTAS = [
@@ -80,24 +80,28 @@ async function guardarHoy(form) {
     if (p.multi) d[p.k] = f.getAll(p.k);
     else if (f.get(p.k)) d[p.k] = p.num ? Number(f.get(p.k)) : f.get(p.k);
   }
-  for (const r of RELOJ) { // solo lo que se tocó: el Atajo pudo guardar números nuevos mientras el formulario estaba abierto
+  for (const r of RELOJ) { // solo lo que se tocó (el Atajo pudo guardar números nuevos con el formulario abierto); vaciarlo lo borra
     const el = form.elements[r.k], n = entero(el.value, r.max);
-    if (el.value !== el.defaultValue && n !== null) d[r.k] = n;
+    if (el.value === el.defaultValue) continue;
+    if (n !== null) d[r.k] = n; else if (!el.value.trim()) d[r.k] = deleteField();
   }
   await setDoc(ref("checkin"), d, { merge: true });
   aviso("Día guardado ✓");
 }
-// El Atajo abre la app con ?pasos=…&kcal=…: se guarda en el check-in de HOY (solo esos números) y se limpia la URL.
+// El Atajo abre la app con ?pasos=…&kcal=…: con tu OK se guarda en el check-in de HOY (solo esos números).
+// Pregunta antes porque cualquiera puede armar ese link. La URL se limpia ANTES de preguntar: un segundo aviso de sesión no repite.
 async function importarReloj() {
   const q = new URLSearchParams(location.search), d = {};
   for (const r of RELOJ) { const n = entero(q.get(r.k), r.max); if (n !== null) d[r.k] = n; }
-  if (!Object.keys(d).length) return;
-  try { await setDoc(doc(db, "users", uid, "checkins", fecha()), d, { merge: true }); }
-  catch { return aviso("No se pudo guardar el reloj. Vuelve a abrir el Atajo."); } // la URL se queda: recargar reintenta
+  if (!RELOJ.some(r => q.has(r.k))) return;
   RELOJ.forEach(r => q.delete(r.k));
   const resto = q.toString();
   history.replaceState(null, "", location.pathname + (resto ? "?" + resto : "") + location.hash);
-  aviso("Reloj guardado ✓ " + RELOJ.filter(r => r.k in d).map(r => `${d[r.k]} ${r.t.toLowerCase()}`).join(" · "));
+  const txt = RELOJ.filter(r => r.k in d).map(r => `${d[r.k]} ${r.t.toLowerCase()}`).join(" · ");
+  if (!txt || !confirm(`¿Guardar en tu día de hoy los números del reloj?\n${txt}`)) return;
+  try { await setDoc(doc(db, "users", uid, "checkins", fecha()), d, { merge: true }); }
+  catch { return aviso("No se pudo guardar el reloj. Vuelve a abrir el Atajo."); }
+  aviso("Reloj guardado ✓ " + txt);
 }
 
 // ── Libros ──
