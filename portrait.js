@@ -94,7 +94,7 @@
   //    transparente hechas con Gemini desde tu dibujo: img/yo-t{t}-reposo.webp (bucle) · yo-t{t}.webp (quieto, movimiento
   //    reducido) · yo-t{t}-{jab|nivel|toque}.webp (una vez; empiezan y acaban en la misma guardia que el reposo).
   //    YO[t] = cuánto dura cada una (ms). Una etapa sin animaciones usa la más cercana hacia abajo; sin ninguna, el cazador.
-  const YO={1:{jab:6000}}; // etapa 1 (vendas, ojos rojos): reposo parado + aura; jab desde parado; falta nivel (lagartijas)
+  const YO={1:{jab:6000,nivel:6000}}; // etapa 1 (vendas, ojos rojos): reposo parado + aura; jab; nivel = lagartijas de tres cuartos
   const yoDe=t=>{for(let k=t;k>=0;k--)if(YO[k])return k;const ks=Object.keys(YO);return ks.length?+ks[0]:-1;};
   const quieto=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
   const blobs={};
