@@ -305,7 +305,7 @@ async function cargarDia() {
   const [dia, diaM, obj] = await Promise.all([lee(refDia(f)), lee(refDia(m)), lee(ref("objetivos"))]);
   const t = tuDia(f, dia, obj), ps = [t.semana, t.mesV].filter(Boolean);
   const rango = ps.length ? await diasEntre(ps.map(p => p.desde).sort()[0], ps.map(p => p.hasta).sort().reverse()[0]) : {};
-  return { f, m, dia, diaM, rango, semM: vigenteEn(obj, "semana", m), ...t };
+  return { f, m, dia, diaM, rango, obj, semM: vigenteEn(obj, "semana", m), ...t };
 }
 // Los objetivos del día de todo el periodo (semana y mes), para contar las medidas con clave. Una sola consulta.
 // Si la consulta falla, «Tu día» carga igual; las medidas con clave quedan en «…» (null) y no se guardan.
@@ -319,6 +319,7 @@ async function diasEntre(desde, hasta) {
 // Lo de hoy con lo que acabas de palomear aunque siga guardándose.
 const conMarca = (k, x) => k in tdMarcas ? { ...x, done: tdMarcas[k] } : x;
 const hoyMarcados = () => td.items.map(x => conMarca("d" + x.lista + "|" + (x.area || "") + "|" + x.texto, x));
+const per = p => p && { ...p, items: (p.items || []).map(x => conMarca("o" + p.id + "|" + x.area + "|" + x.texto, x)) };
 // Avance de los objetivos de la semana y del mes que tienen medidas: hábitos en vivo de index.html (los de hoy también)
 // y objetivos del día del periodo. Llave = periodo|área|texto.
 function avances(hoy) {
@@ -351,6 +352,51 @@ function sincronizar() {
     for (const x of (d[c.pid]?.items || []).filter(x => x.area === c.area && x.texto === c.texto)) { if (!x.manual) x.done = c.done; x.avance = c.avance; }
   }, r), true);
 }
+
+// ── Contratos (sección Contratos de index.html) ──
+// Los objetivos de la semana y del mes son los contratos del plan 2030: nombre de misión, en qué consiste (mision),
+// XP, a qué meta lleva (rumbo) y categoría (cat). Se palomean aquí o en «Tu día» (o solos, si se miden).
+const diaAntes = f => { const d = new Date(f + "T12:00"); d.setDate(d.getDate() - 1); return fechaDe(d); };
+function pintarContratos() {
+  const el = document.getElementById("mlogCards");
+  if (!el || !uid || window.levelListo !== uid) return;
+  if (!td) { el.innerHTML = `<div class="mlog-empty"><div class="mlog-empty-sub">Cargando tus contratos…</div></div>`; return; }
+  const av = avances(hoyMarcados());
+  const card = (p, x, tipo) => {
+    const a = av.get(p.id + "|" + x.area + "|" + x.texto), auto = a && !x.manual, done = auto ? a.listo : !!x.done;
+    const pct = a ? a.ms.reduce((s, m) => s + Math.min(1, (m.n || 0) / m.meta), 0) / a.ms.length : done ? 1 : 0;
+    const data = `data-obj="${esc(p.id + "|" + x.area + "|" + x.texto)}"`;
+    return `<div class="mlog-card${done ? " done" : ""}">
+      <div class="mlog-card-header"><span class="lbl mlog-card-type">Contrato ${tipo} · ${esc(x.area)}</span><span class="mlog-card-timer">${done ? "Cumplido" : "vence " + corta(p.hasta)}</span></div>
+      <div class="mlog-active-name">${esc(x.nombre || x.texto)}</div>
+      ${x.mision ? `<p class="ct-mision">${esc(x.mision)}</p>` : ""}
+      ${x.nombre ? `<div class="ct-dato">Objetivo: ${esc(x.texto)}</div>` : ""}
+      ${a ? `<div class="mlog-progress-bar ct-barra"><div class="mlog-progress-fill" style="width:${Math.round(pct * 100)}%"></div></div><div class="ct-dato">Avance: ${esc(avanceTxt(a))}</div>` : ""}
+      <div class="mlog-active-meta">${x.xp ? `<span class="mlog-xp-chip">${done ? "" : "+"}${x.xp} XP${done ? " ganados" : ""}</span>` : ""}${x.rumbo ? `<span class="ct-rumbo">→ ${esc(x.rumbo)}</span>` : ""}</div>
+      ${auto ? `<div class="ct-dato">${done ? "✓ Cumplido" : "Se cumple solo al llegar a la meta"}</div>`
+        : `<label class="ct-check"><input type="checkbox" ${data}${done ? " checked" : ""}><span>${done ? "Cumplido" : "Marcar como cumplido"}</span></label>`}
+    </div>`;
+  };
+  const sec = (titulo, p, tipo) => {
+    const ps = per(p), n = ps?.items?.length || 0, hechos = ps ? ps.items.filter(x => { const a = av.get(ps.id + "|" + x.area + "|" + x.texto); return a && !x.manual ? a.listo : x.done; }).length : 0;
+    return `<div class="mlog-sub"><span class="lbl">${titulo}${ps ? ` · ${hechos}/${n} · ${corta(ps.desde)} → ${corta(ps.hasta)}` : ""}</span></div>`
+      + (ps ? ps.items.map(x => card(ps, x, tipo)).join("") : `<div class="mlog-empty"><div class="mlog-empty-text">Sin contratos</div><div class="mlog-empty-sub">Claude los carga en la revisión del domingo.</div></div>`);
+  };
+  el.innerHTML = sec("Contratos de la semana", td.semana, "semanal") + `<div class="mlog-div"></div>` + sec("Contratos del mes", td.mesV, "mensual");
+}
+window.pintarContratos = pintarContratos;
+// Paga (o quita, si se desmarca) el XP de cada contrato según lo GUARDADO (no lo que sigue en fila). index.html lleva la
+// cuenta en S.contratosPagados para pagar una sola vez. Semana y mes vigentes, y los que acaban de cerrar (Claude los
+// cierra al día siguiente). Solo pagan los que tienen xp.
+function pagar() {
+  if (!td || pendientes || window.levelListo !== uid || !window.pagarContrato) return;
+  const ps = [td.semana, td.mesV, td.semana && vigenteEn(td.obj, "semana", diaAntes(td.semana.desde)), td.mesV && vigenteEn(td.obj, "mes", diaAntes(td.mesV.desde))];
+  const nuevos = [];
+  for (const p of ps.filter(Boolean)) for (const x of p.items || []) if (x.xp > 0)
+    if (window.pagarContrato(p.id + "|" + x.area + "|" + x.texto, x.xp, x.cat || "habilidades", !!x.done) && x.done) nuevos.push(x);
+  if (nuevos.length) aviso(nuevos.length === 1 ? `🏆 Contrato cumplido: ${nuevos[0].nombre || nuevos[0].texto} · +${nuevos[0].xp} XP`
+    : `🏆 ${nuevos.length} contratos cumplidos · +${nuevos.reduce((s, x) => s + x.xp, 0)} XP`);
+}
 async function refrescarTd(abrirSiFalta = false) {
   const yo = ++tdVuelta, u = uid;
   let d;
@@ -363,7 +409,7 @@ async function refrescarTd(abrirSiFalta = false) {
   td = d;
   if (!pendientes) tdMarcas = {}; // ya no queda nada en fila: lo de la base es lo bueno
   if (abrirSiFalta && td.faltan && !tdAbierto() && $("#bt").classList.contains("hidden")) abrirTd(); else pintarTd(); // no encima de la Bitácora
-  sincronizar();
+  sincronizar(); pagar();
 }
 function pintarFab() {
   const fab = $("#tdFab"), abierto = tdAbierto(), t = td || { hechos: 0, total: 0, faltan: 0 };
@@ -379,13 +425,12 @@ function pintarFab() {
 const casilla = (data, x, etiqueta, nota) => `<label class="bt-panel bt-hito${x.done ? " done" : ""}">
   <input type="checkbox" ${data}${x.done ? " checked" : ""}><span>${etiqueta ? `<span class="bt-sub">${esc(etiqueta)}</span> ` : ""}${esc(x.texto)}${[nota].flat().filter(Boolean).map(n => `<span class="bt-sub td-nota">${esc(n)}</span>`).join("")}</span></label>`;
 function pintarTd() {
-  pintarFab();
+  pintarFab(); pintarContratos();
   if (!tdAbierto()) return;
   const el = $("#tdBody");
   if (!td) { el.innerHTML = `<p class="bt-sub">Cargando…</p>`; return; }
   const yoM = td.diaM.yo || [];
   const items = hoyMarcados(), hechos = items.filter(x => x.done).length, av = avances(items);
-  const per = p => p && { ...p, items: (p.items || []).map(x => conMarca("o" + p.id + "|" + x.area + "|" + x.texto, x)) };
   const semana = per(td.semana), mesP = per(td.mesV), { grupos, sueltos } = conectar(items, semana, mesP);
   const semN = semana?.items?.length || 0;
   // Dos apartados: HOY (cada uno dice a qué objetivo de la semana ayuda) y SEMANA (cada uno dice su objetivo del mes).
@@ -417,7 +462,7 @@ function pintarTd() {
     <h3 class="bt-plate">Semana · ${semHv}/${semN}</h3>
     ${semana ? `<p class="bt-sub" style="margin:-4px 0 8px">${corta(semana.desde)} → ${corta(semana.hasta)}</p>
       ${semana.items.map(x => { const g = grupoDe(x), a = avDe(semana, x);
-        return casilla(oobj(semana, x), conAv(semana, x), x.area, [a && "Avance: " + avanceTxt(a), !td.mes && g.mes.length && "Mes: " + g.mes.map(deMesTxt).join(" · ")]); }).join("")}`
+        return casilla(oobj(semana, x), conAv(semana, x), x.area, [x.nombre && `Contrato: ${x.nombre}${x.xp ? ` · +${x.xp} XP` : ""}`, a && "Avance: " + avanceTxt(a), !td.mes && g.mes.length && "Mes: " + g.mes.map(deMesTxt).join(" · ")]); }).join("")}`
       : `<p class="bt-sub">No hay objetivos de esta semana. Los cargamos en la revisión del domingo.</p>`}
     ${!td.mes && soloMes.length ? `<div class="bt-panel"><span class="bt-legend">Del mes, sin objetivo esta semana</span>
       ${soloMes.map(g => `<div class="bt-sub"><b>${esc(g.area)}</b> · ${esc(g.mes.map(deMesTxt).join(" · "))}</div>`).join("")}</div>` : ""}
@@ -568,6 +613,12 @@ function montar() {
 @keyframes tdAbre{from{opacity:0;transform:scale(.25)}}
 #td.hidden,#tdFab.hidden{display:none}
 #td .td-wrap{max-width:480px;margin:0 auto;padding:0 16px 168px;outline:none}
+#mlogCards .ct-mision{margin:6px 0 4px;color:var(--text,#f1eefa);font-size:14px;line-height:1.4}
+#mlogCards .ct-dato{color:var(--dust,#a7a2bb);font-size:12px;margin:4px 0}
+#mlogCards .ct-barra{margin:6px 0 2px}
+#mlogCards .ct-rumbo{color:var(--dust,#a7a2bb);font-size:12px}
+#mlogCards .ct-check{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:6px;cursor:pointer}
+#mlogCards .ct-check input{width:20px;height:20px;accent-color:var(--neon,#9d6bff)}
 #td .td-nota{display:inline-block;width:100%;margin-top:2px} /* inline-block: el tachado del objetivo hecho no le llega */
 @media (prefers-reduced-motion:reduce){#tdFab.tdf-pulso,#td{animation:none}#tdFab .tdf-anillo{transition:none}}
 #btAviso{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:960;padding:8px 16px;background:var(--b-ink,#0b0913);color:var(--b-ok,#8fe3cf);opacity:0;transition:opacity .2s ease-out;pointer-events:none}
@@ -600,6 +651,7 @@ function montar() {
   $("#td").addEventListener("submit", onSubmitTd);
   // Sale sola al abrir la app (cuando index.html ya cargó tus hábitos) y al volver después de 10 min o de otro día.
   addEventListener("level:listo", () => { if (uid && window.levelListo === uid) refrescarTd(true); });
+  document.getElementById("mlogCards")?.addEventListener("click", onClickTd); // palomear un contrato = palomear el objetivo
   // index.html avisa cada vez que guarda (p. ej. al marcar «Meditar»): se recuenta la semana y el mes sin volver a leer.
   let tHab; addEventListener("level:habitos", () => { if (!td || window.levelListo !== uid) return; pintarTd(); clearTimeout(tHab); tHab = setTimeout(sincronizar, 2000); });
   document.addEventListener("visibilitychange", () => {

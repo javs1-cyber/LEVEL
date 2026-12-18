@@ -1373,7 +1373,7 @@ body #btFab{bottom:calc(84px + env(safe-area-inset-bottom))}
     <span class="micon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l3 3v15H6z"/><path d="M9 9h6M9 13h6M9 17h4"/></svg></span>
     <div class="mlog-header-text">
       <div class="mlog-header-title">Contratos</div>
-      <div class="mlog-header-sub">Tus metas semanales y mensuales</div>
+      <div class="mlog-header-sub">Misiones de tu plan 2030 · pagan más XP</div>
     </div>
   </div>
   <div class="mlog-cards" id="mlogCards"></div>
@@ -2930,9 +2930,24 @@ function renderMlogSection(type,missions,label,timeLeft,penalty){
       <button class="btn-ghost btn-sm" onclick="openMlogModal('${type}')" aria-label="Nuevo contrato ${type==='weekly'?'semanal':'mensual'}">+ Nuevo</button></div>${cards}`;
 }
 
+// Contratos del plan 2030 (bitacora.js): los objetivos de la semana y del mes. Si bitacora.js aún no carga, lo de antes.
+// pagar=true paga el XP una sola vez (S.contratosPagados lleva la cuenta); pagar=false lo quita si se había pagado.
+// Devuelve true si cambió algo.
+window.pagarContrato=(k,xp,cat,pagar)=>{
+  if(!S.contratosPagados)S.contratosPagados={};
+  const ya=k in S.contratosPagados;if(pagar===ya)return false;
+  const prevLv=getLv(S.totalXP).lv,c=CATS.some(x=>x.id===cat)?cat:'habilidades';
+  if(pagar){S.contratosPagados[k]={xp,cat:c};S.totalXP+=xp;S.catXP[c]=(S.catXP[c]||0)+xp;S.todayXP=(S.todayXP||0)+xp;}
+  else{const p=S.contratosPagados[k];delete S.contratosPagados[k];const v=p.xp||0,pc=p.cat||c;
+    S.totalXP=Math.max(0,S.totalXP-v);S.catXP[pc]=Math.max(0,(S.catXP[pc]||0)-v);S.todayXP=Math.max(0,(S.todayXP||0)-v);}
+  const newLv=getLv(S.totalXP).lv;if(newLv>prevLv)showBanner(newLv);
+  if(!S.lockedArchetype&&newLv>=10)lockArchetype();
+  scheduleSave();render();return true;
+};
 function renderMlog(){
   checkMlogResets();
   const el=document.getElementById('mlogCards');if(!el)return;
+  if(window.pintarContratos&&!(S.mlogWeekly||[]).length&&!(S.mlogMonthly||[]).length)return window.pintarContratos();
   if(!S.mlogWeekly)S.mlogWeekly=[];
   if(!S.mlogMonthly)S.mlogMonthly=[];
   el.innerHTML=renderMlogSection('weekly',S.mlogWeekly,'Contratos semanales',daysLeftInWeek()+' días restantes','−5 XP si falla')+
