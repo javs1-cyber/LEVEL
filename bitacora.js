@@ -391,13 +391,13 @@ function cerrarTd() {
 async function onClickTd(e) {
   const b = e.target.closest("button, input[data-obj], input[data-dobj]"); if (!b) return;
   if (b.dataset.cerrar !== undefined) return cerrarTd();
-  if (b.dataset.obj) return marcarObjetivo(b);
   if (b.dataset.habito) { // mismo botón que la lista de hábitos: XP, rachas y logros los lleva index.html
     const h = window.habitosHoy?.()[Number(b.dataset.habito)];
     if (h) { window.togH(h.id); pintarTd(); }
     return;
   }
-  if (!td || otroDia()) return;
+  if (!td || otroDia()) return; // antes de guardar cualquier casilla: con el día viejo, la semana o el mes serían los de antes
+  if (b.dataset.obj) return marcarObjetivo(b);
   const f = td.f, m = td.m;
   if (b.dataset.dobj) {
     // Por lista, área y texto: Claude puede repetir un texto en dos negocios.
@@ -420,8 +420,9 @@ async function onSubmitTd(e) {
   if (!texto) return;
   tdVuelta++;
   f.elements.texto.value = ""; // antes del repintado, que repone lo que haya escrito
-  if (await enFila(() => cambiar("diaM", d => { d.yo = d.yo || []; if (!d.yo.some(x => x.texto === texto)) d.yo.push({ texto, done: false }); }, r)))
-    aviso("Agregado para mañana ✓");
+  const u = uid, ok = await enFila(() => cambiar("diaM", d => { d.yo = d.yo || []; if (!d.yo.some(x => x.texto === texto)) d.yo.push({ texto, done: false }); }, r));
+  if (u !== uid) return; // cambió la cuenta mientras guardaba: nada de esta sesión se muestra en la otra
+  if (ok) aviso("Agregado para mañana ✓");
   else { const i = $("#tdMan input"); if (i && !i.value) i.value = texto; } // no se guardó: el texto regresa para reintentar
 }
 
