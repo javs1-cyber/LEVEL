@@ -226,7 +226,7 @@ async function pintar() {
 }
 function aviso(t) { const a = $("#btAviso"); a.textContent = t; a.classList.add("on"); setTimeout(() => a.classList.remove("on"), 1800); }
 const abrir = () => { $("#bt").classList.remove("hidden"); document.body.style.overflow = "hidden"; pintar(); };
-const cerrar = () => { $("#bt").classList.add("hidden"); document.body.style.overflow = ""; };
+const cerrar = () => { $("#bt").classList.add("hidden"); if (!tdAbierto()) document.body.style.overflow = ""; };
 
 // Los guardados de casillas van en fila, en el orden de los clics: así siempre gana el último, aunque la conexión sea lenta.
 // Cuando ya no queda nada en fila se repinta con lo guardado (si falló, la casilla regresa): la Bitácora si sigue en
@@ -315,6 +315,8 @@ let td = null, tdVuelta = 0, ocultaDesde = 0, tdBorrar = null;
 // Casillas cuyo guardado sigue en fila (se respetan al repintar, p. ej. al tocar un hábito) y objetivos para mañana
 // que no se pudieron guardar (se quedan visibles con «Reintentar» aunque ya estés escribiendo otro).
 let tdMarcas = {}, tdFallidos = [];
+// Un guardado que falló (p. ej. sin señal): la casilla regresa a lo que hay en la base aunque no se pueda recargar.
+const soltarMarca = (k, v) => { if (tdMarcas[k] === v) { delete tdMarcas[k]; pintarTd(); } }; // si ya hubo otro toque, manda ese
 // Si la ventana quedó abierta de un día a otro, nada se escribe con las fechas viejas: se recarga el día nuevo.
 const otroDia = () => { if (td.f === fecha()) return false; tdBorrar = null; aviso("Ya es otro día: aquí está tu día nuevo"); refrescarTd(); return true; };
 const tdAbierto = () => !$("#td").classList.contains("hidden");
@@ -334,7 +336,7 @@ async function refrescarTd(abrirSiFalta = false) {
   if (yo !== tdVuelta || u !== uid) return; // un clic o un cambio de cuenta mientras cargaba: esta carga ya no vale
   td = d;
   if (!pendientes) tdMarcas = {}; // ya no queda nada en fila: lo de la base es lo bueno
-  if (abrirSiFalta && td.faltan && !tdAbierto()) abrirTd(); else pintarTd();
+  if (abrirSiFalta && td.faltan && !tdAbierto() && $("#bt").classList.contains("hidden")) abrirTd(); else pintarTd(); // no encima de la Bitácora
 }
 function pintarFab() {
   const fab = $("#tdFab"), abierto = tdAbierto(), t = td || { hechos: 0, total: 0, faltan: 0 };
@@ -395,6 +397,7 @@ function cerrarTd() {
   if (!tdAbierto()) return;
   $("#td").classList.add("hidden"); if ($("#bt").classList.contains("hidden")) document.body.style.overflow = "";
   pintarFab(); $("#tdFab").focus({ preventScroll: true });
+  dispatchEvent(new Event("td:cerrado")); // index.html retoma un gesto que esperaba (la subida de nivel)
 }
 async function onClickTd(e) {
   const b = e.target.closest("button, input[data-obj], input[data-dobj]"); if (!b) return;
@@ -406,14 +409,18 @@ async function onClickTd(e) {
   }
   if (!td || otroDia()) return; // antes de guardar cualquier casilla: con el día viejo, la semana o el mes serían los de antes
   if (b.dataset.reintentar) { const t = b.dataset.reintentar; tdFallidos = tdFallidos.filter(x => x !== t); pintarTd(); return guardarManana(t); }
-  if (b.dataset.obj) { tdMarcas["o" + b.dataset.obj] = b.checked; return marcarObjetivo(b); }
+  if (b.dataset.obj) { const k = "o" + b.dataset.obj, v = b.checked; tdMarcas[k] = v; return marcarObjetivo(b).then(ok => ok || soltarMarca(k, v)); }
   const f = td.f, m = td.m;
   if (b.dataset.dobj) {
     // Por lista, área y texto: Claude puede repetir un texto en dos negocios.
     const [lista, area, ...t] = b.dataset.dobj.split("|"), texto = t.join("|"), done = b.checked, r = refDia(f);
     tdMarcas["d" + b.dataset.dobj] = done;
     tdVuelta++;
-    return enFila(() => cambiar("dia", d => { const x = (d[lista] || []).find(x => (x.area || "") === area && x.texto === texto); if (x) x.done = done; }, r));
+    let hallado = false;
+    const ok = await enFila(() => cambiar("dia", d => { const x = (d[lista] || []).find(x => (x.area || "") === area && x.texto === texto); if (x) { x.done = done; hallado = true; } }, r));
+    if (!ok) return soltarMarca("d" + b.dataset.dobj, done);
+    if (!hallado) aviso("Ese objetivo cambió: aquí está la lista nueva");
+    return;
   }
   if (b.dataset.quitar) {
     const texto = b.dataset.quitar, r = refDia(m);

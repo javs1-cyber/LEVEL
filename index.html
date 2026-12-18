@@ -1753,13 +1753,14 @@ function showSec(name,anim){
 let gestoPend=null;
 function gesto(n){
   if(n==='nivel'||(n==='salto'&&gestoPend!=='nivel'))gestoPend=n;
-  const visible=curSec==='cazador'&&document.visibilityState==='visible'&&!document.getElementById('banner').classList.contains('show');
+  const visible=curSec==='cazador'&&document.visibilityState==='visible'&&!document.getElementById('banner').classList.contains('show')&&!document.querySelector('#td:not(.hidden)'); // no detrás de «Tu día»
   if(!visible||!window.LevelPortrait?.act)return; // portrait.js viejo en caché: sin gestos, sin error
   const g=gestoPend||n;gestoPend=null;
   if(g)LevelPortrait.act(document.getElementById('heroPortrait'),g);
 }
 (function quieto(){setTimeout(()=>{gesto(gestoPend?null:['poder','balanceo','agacharse'][Math.random()*3|0]);quieto();},9000+Math.random()*8000);})(); // si hay uno pendiente, lo reintenta
 document.addEventListener('visibilitychange',()=>{if(gestoPend&&document.visibilityState==='visible')setTimeout(()=>gesto(),300);}); // al volver de segundo plano
+addEventListener('td:cerrado',()=>{if(gestoPend)setTimeout(()=>gesto(),250);}); // al cerrar «Tu día»
 document.getElementById('heroPortrait').addEventListener('click',()=>gesto(document.querySelector('#heroPortrait .lpb.yo')?'toque':['poder','salto','balanceo'][Math.random()*3|0])); // tu personaje esquiva
 document.querySelectorAll('.sec').forEach(s=>[...s.children].forEach((c,i)=>c.style.setProperty('--i',i)));
 document.getElementById('navbar').addEventListener('click',e=>{

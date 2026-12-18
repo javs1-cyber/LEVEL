@@ -103,7 +103,8 @@
   // (una WebP animada con la misma URL seguiría donde iba), se muestra al estar decodificado y se quita al terminar.
   async function mover(el,clip){
     const k=+el.dataset.yo,ms=YO[k]&&YO[k][clip],caja=el.querySelector('.lpb-yo');
-    if(!ms||!caja||caja.dataset.ocupado)return;
+    if(!ms||!caja)return;
+    if(caja.dataset.ocupado){if(clip==='nivel')el._espera=clip;return;} // la subida de nivel espera a que termine el que va
     caja.dataset.ocupado='1';let url;
     try{
       url=URL.createObjectURL(await pedir('img/yo-t'+k+'-'+clip+'.webp'));
@@ -113,7 +114,7 @@
       await new Promise(r=>setTimeout(r,ms));
       caja.classList.remove('mov');img.remove();
     }catch(e){/* sin red: se queda el reposo */}
-    finally{if(url)URL.revokeObjectURL(url);delete caja.dataset.ocupado;}
+    finally{if(url)URL.revokeObjectURL(url);delete caja.dataset.ocupado;if(el._espera){const c=el._espera;el._espera=null;mover(el,c);}}
   }
   // Ojos por escalón, en % de la caja de la figura (2:3): [x ojo izq., x ojo der., y]. Ajustar al repintar body-t*.webp.
   const EYES=[[46.6,53.0,12.4],[46.4,53.0,12.4],[46.3,52.8,12.3],[46.4,52.9,12.3],[46.5,52.8,12.4],
