@@ -1142,8 +1142,9 @@ body #btFab{bottom:calc(84px + env(safe-area-inset-bottom))}
 .lpb-yo{position:absolute;inset:0}
 .lpb-yo img{position:absolute;left:50%;bottom:-5%;height:120%;translate:-50% 0;pointer-events:none} /* pies sobre la sombra de la plataforma, figura ≈ 90 % del alto como el cazador */
 .lpb-yo.mov .lpb-yo-rep{visibility:hidden}
-.lpb-yo-aura{transition:opacity .3s ease-out}.lpb-yo.mov .lpb-yo-aura{opacity:0} /* el aura es de la silueta parado: en los movimientos se apaga y queda el borde */
-.lpb-yo :is(.lpb-yo-rep,.lpb-yo-mov){filter:drop-shadow(0 0 1.5px var(--rim)) drop-shadow(0 0 8px color-mix(in srgb,var(--rim) 55%,transparent))} /* borde de luz del aura */
+.lpb-yo-aura{opacity:var(--f,1);transition:opacity .3s ease-out}.lpb-yo.mov .lpb-yo-aura{opacity:0}
+.lpb.yo .lpb-aura{opacity:calc(.1 + var(--f,1) * .3)} /* aura de tu personaje: crece poco a poco con el nivel (--f, portrait.js fuerza) */ /* el aura es de la silueta parado: en los movimientos se apaga y queda el borde */
+.lpb-yo :is(.lpb-yo-rep,.lpb-yo-mov){filter:drop-shadow(0 0 1.5px var(--rim)) drop-shadow(0 0 calc(var(--f,1) * 8px) color-mix(in srgb,var(--rim) 55%,transparent))} /* borde de luz del aura */
 </style>
 </head>
 <body>
@@ -2054,6 +2055,7 @@ function renderHero(){
     // cuerpo completo: solo se repinta si cambia escalón, objetos o color (no reinicia la animación en cada render)
     const hp=document.getElementById('heroPortrait'),bk=LevelPortrait.bodyStage(lv.lv)+'|'+(lv.lv>=10?look.cats.join():'')+'|'+look.color;
     if(hp.dataset.k!==bk){hp.dataset.k=bk;hp.innerHTML=LevelPortrait.body({lv:lv.lv,cats:look.cats,color:look.color});}
+    if(LevelPortrait.fuerza)hp.querySelector('.lpb')?.style.setProperty('--f',LevelPortrait.fuerza(lv.lv).toFixed(2)); // el aura crece con cada nivel
     document.querySelectorAll('.frame-medal').forEach(el=>{el.innerHTML=LevelPortrait.badge('img/'+el.dataset.img+'.webp',look.color);});
     // próxima mejora de armadura (cada 10 niveles) y avance hacia ella
     const st=LevelPortrait.bodyStage(lv.lv),last=st>=9;
@@ -2933,17 +2935,21 @@ function renderMlogSection(type,missions,label,timeLeft,penalty){
 // Contratos del plan 2030 (bitacora.js): los objetivos de la semana y del mes. Si bitacora.js aún no carga, lo de antes.
 // pagar=true paga el XP una sola vez (S.contratosPagados lleva la cuenta); pagar=false lo quita si se había pagado.
 // Devuelve true si cambió algo.
+// Una llave desmarcada se queda en 0 y no se borra: saveToFirebase hace merge y una llave borrada regresaría al recargar.
 window.pagarContrato=(k,xp,cat,pagar)=>{
   if(!S.contratosPagados)S.contratosPagados={};
-  const ya=k in S.contratosPagados;if(pagar===ya)return false;
+  const p=S.contratosPagados[k],ya=!!p;if(pagar===ya)return false;
+  xp=Number(xp)||0;
   const prevLv=getLv(S.totalXP).lv,c=CATS.some(x=>x.id===cat)?cat:'habilidades';
   if(pagar){S.contratosPagados[k]={xp,cat:c};S.totalXP+=xp;S.catXP[c]=(S.catXP[c]||0)+xp;S.todayXP=(S.todayXP||0)+xp;}
-  else{const p=S.contratosPagados[k];delete S.contratosPagados[k];const v=p.xp||0,pc=p.cat||c;
+  else{S.contratosPagados[k]=0;const v=Number(p.xp)||0,pc=p.cat||c;
     S.totalXP=Math.max(0,S.totalXP-v);S.catXP[pc]=Math.max(0,(S.catXP[pc]||0)-v);S.todayXP=Math.max(0,(S.todayXP||0)-v);}
   const newLv=getLv(S.totalXP).lv;if(newLv>prevLv)showBanner(newLv);
   if(!S.lockedArchetype&&newLv>=10)lockArchetype();
   scheduleSave();render();return true;
 };
+// Llaves pagadas de un periodo (para devolver lo de un contrato que Claude renombró o quitó).
+window.contratosDe=pre=>Object.keys(S.contratosPagados||{}).filter(k=>k.startsWith(pre)&&S.contratosPagados[k]);
 function renderMlog(){
   checkMlogResets();
   const el=document.getElementById('mlogCards');if(!el)return;

@@ -372,7 +372,7 @@ function pintarContratos() {
       ${x.mision ? `<p class="ct-mision">${esc(x.mision)}</p>` : ""}
       ${x.nombre ? `<div class="ct-dato">Objetivo: ${esc(x.texto)}</div>` : ""}
       ${a ? `<div class="mlog-progress-bar ct-barra"><div class="mlog-progress-fill" style="width:${Math.round(pct * 100)}%"></div></div><div class="ct-dato">Avance: ${esc(avanceTxt(a))}</div>` : ""}
-      <div class="mlog-active-meta">${x.xp ? `<span class="mlog-xp-chip">${done ? "" : "+"}${x.xp} XP${done ? " ganados" : ""}</span>` : ""}${x.rumbo ? `<span class="ct-rumbo">→ ${esc(x.rumbo)}</span>` : ""}</div>
+      <div class="mlog-active-meta">${Number(x.xp) > 0 ? `<span class="mlog-xp-chip">${done ? "" : "+"}${Number(x.xp)} XP${done ? " ganados" : ""}</span>` : ""}${x.rumbo ? `<span class="ct-rumbo">→ ${esc(x.rumbo)}</span>` : ""}</div>
       ${auto ? `<div class="ct-dato">${done ? "✓ Cumplido" : "Se cumple solo al llegar a la meta"}</div>`
         : `<label class="ct-check"><input type="checkbox" ${data}${done ? " checked" : ""}><span>${done ? "Cumplido" : "Marcar como cumplido"}</span></label>`}
     </div>`;
@@ -392,8 +392,12 @@ function pagar() {
   if (!td || pendientes || window.levelListo !== uid || !window.pagarContrato) return;
   const ps = [td.semana, td.mesV, td.semana && vigenteEn(td.obj, "semana", diaAntes(td.semana.desde)), td.mesV && vigenteEn(td.obj, "mes", diaAntes(td.mesV.desde))];
   const nuevos = [];
-  for (const p of ps.filter(Boolean)) for (const x of p.items || []) if (x.xp > 0)
-    if (window.pagarContrato(p.id + "|" + x.area + "|" + x.texto, x.xp, x.cat || "habilidades", !!x.done) && x.done) nuevos.push(x);
+  for (const p of ps.filter(Boolean)) {
+    const con = (p.items || []).filter(x => Number(x.xp) > 0), hay = new Set(con.map(x => p.id + "|" + x.area + "|" + x.texto));
+    // Un contrato pagado que Claude renombró o quitó devuelve su XP (el nuevo paga aparte): así nunca paga doble.
+    for (const k of window.contratosDe?.(p.id + "|") || []) if (!hay.has(k)) window.pagarContrato(k, 0, "", false);
+    for (const x of con) if (window.pagarContrato(p.id + "|" + x.area + "|" + x.texto, Number(x.xp), x.cat || "habilidades", !!x.done) && x.done) nuevos.push(x);
+  }
   if (nuevos.length) aviso(nuevos.length === 1 ? `🏆 Contrato cumplido: ${nuevos[0].nombre || nuevos[0].texto} · +${nuevos[0].xp} XP`
     : `🏆 ${nuevos.length} contratos cumplidos · +${nuevos.reduce((s, x) => s + x.xp, 0)} XP`);
 }
@@ -462,7 +466,7 @@ function pintarTd() {
     <h3 class="bt-plate">Semana · ${semHv}/${semN}</h3>
     ${semana ? `<p class="bt-sub" style="margin:-4px 0 8px">${corta(semana.desde)} → ${corta(semana.hasta)}</p>
       ${semana.items.map(x => { const g = grupoDe(x), a = avDe(semana, x);
-        return casilla(oobj(semana, x), conAv(semana, x), x.area, [x.nombre && `Contrato: ${x.nombre}${x.xp ? ` · +${x.xp} XP` : ""}`, a && "Avance: " + avanceTxt(a), !td.mes && g.mes.length && "Mes: " + g.mes.map(deMesTxt).join(" · ")]); }).join("")}`
+        return casilla(oobj(semana, x), conAv(semana, x), x.area, [x.nombre && `Contrato: ${x.nombre}${Number(x.xp) > 0 ? ` · +${Number(x.xp)} XP` : ""}`, a && "Avance: " + avanceTxt(a), !td.mes && g.mes.length && "Mes: " + g.mes.map(deMesTxt).join(" · ")]); }).join("")}`
       : `<p class="bt-sub">No hay objetivos de esta semana. Los cargamos en la revisión del domingo.</p>`}
     ${!td.mes && soloMes.length ? `<div class="bt-panel"><span class="bt-legend">Del mes, sin objetivo esta semana</span>
       ${soloMes.map(g => `<div class="bt-sub"><b>${esc(g.area)}</b> · ${esc(g.mes.map(deMesTxt).join(" · "))}</div>`).join("")}</div>` : ""}
@@ -666,7 +670,7 @@ function arrancar(intentos = 0) {
   db = getFirestore(app);
   montar();
   onAuthStateChanged(getAuth(app), u => {
-    uid = u?.uid || null; cache = {}; td = null; tdVuelta++; tdBorrar = null; tdMarcas = {}; tdFallidos = []; ultimoIntento.clear();
+    uid = u?.uid || null; cache = {}; td = null; tdVuelta++; tdBorrar = null; tdMarcas = {}; tdFallidos = []; ultimoIntento.clear(); const mc = document.getElementById("mlogCards"); if (mc) mc.innerHTML = ""; // nada de la cuenta anterior
     $("#tdBody").innerHTML = ""; // lo de la cuenta anterior (incluido un borrador de «Para mañana») no pasa a la nueva
     $("#btFab").classList.toggle("hidden", !uid);
     $("#tdFab").classList.toggle("hidden", !uid);

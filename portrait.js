@@ -95,6 +95,8 @@
   //    reducido) · yo-t{t}-{jab|nivel|toque}.webp (una vez; empiezan y acaban en la misma guardia que el reposo).
   //    YO[t] = cuánto dura cada una (ms). Una etapa sin animaciones usa la más cercana hacia abajo; sin ninguna, el cazador.
   const YO={1:{jab:6000,nivel:6000}}; // etapa 1 (vendas, ojos rojos): reposo parado + aura; jab; nivel = lagartijas de tres cuartos
+  // Qué tan fuerte sale el aura de tu personaje: crece con cada nivel (nivel 1 → .2, 18 → .34, 50 → .6, 100 → 1).
+  const fuerza=lv=>Math.min(1,.2+Math.max(0,(lv|0)-1)/99*.8);
   const yoDe=t=>{for(let k=t;k>=0;k--)if(YO[k])return k;const ks=Object.keys(YO);return ks.length?+ks[0]:-1;};
   const quieto=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
   const blobs={};
@@ -153,7 +155,7 @@
       (quieto()?'':'<img class="lpb-yo-aura" src="img/yo-t'+yo+'-aura.webp" alt="" decoding="async" onerror="this.remove()">')+
       '<img class="lpb-yo-rep" src="img/yo-t'+yo+(quieto()?'':'-reposo')+'.webp" alt="" decoding="async"></div>':
       fig+vid(t,id)+'<span class="lpb-eyes"><i style="left:'+e[0]+'%;top:'+e[2]+'%"></i><i style="left:'+e[1]+'%;top:'+e[2]+'%"></i></span>';
-    let s='<div class="lpb'+(yo>=0?' yo" data-yo="'+yo:'')+'" data-t="'+t+'" style="--aura:'+(.3+t*.06).toFixed(2)+'">'+
+    let s='<div class="lpb'+(yo>=0?' yo" data-yo="'+yo:'')+'" data-t="'+t+'" style="--aura:'+(.3+t*.06).toFixed(2)+';--f:'+fuerza(lv).toFixed(2)+'">'+
       '<span class="lpb-aura"></span>'+
       '<span class="lpb-plat">'+plat+'</span><span class="lpb-ring"></span><span class="lpb-shadow"></span>'+
       '<div class="lpb-float"><div class="lpb-act"><div class="lpb-fig">'+figura+'</div></div></div>'+
@@ -196,5 +198,5 @@
     clearTimeout(el._actT);el._actT=setTimeout(()=>el.classList.remove('act-'+name),ACTS[name]);
   }
 
-  window.LevelPortrait={tierFor,svg,badge,body,bodyStage,STAGES,EYES,act,ACTS:Object.keys(ACTS)};
+  window.LevelPortrait={tierFor,svg,badge,body,bodyStage,STAGES,EYES,act,ACTS:Object.keys(ACTS),fuerza};
 })();
