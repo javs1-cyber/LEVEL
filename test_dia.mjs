@@ -1,6 +1,6 @@
 // Prueba de la lógica de «Tu día» (dia.js): node test_dia.mjs
 import assert from "node:assert/strict";
-import { tuDia, esDomingo, finDeMes, manana } from "./dia.js";
+import { tuDia, conectar, esDomingo, finDeMes, manana } from "./dia.js";
 
 const obj = {
   "sem-2026-12-14": { id: "sem-2026-12-14", tipo: "semana", desde: "2026-12-14", hasta: "2026-12-20", items: [{ area: "Polanco", texto: "3 altas", done: false }, { area: "Físico", texto: "handstand", done: true }] },
@@ -34,5 +34,20 @@ t = tuDia("2026-12-17", { claude: [{ texto: "a", done: true }], yo: [] }, obj);
 assert.equal(t.faltan, 0);
 t = tuDia("2026-12-17", undefined, undefined);
 assert.deepEqual([t.total, t.faltan], [0, 0]);
+
+// Semana y mes vigentes siempre van (para conectarlos), aunque entre semana no cuenten para abrir la ventana.
+t = tuDia("2026-12-17", dia, obj);
+assert.deepEqual([t.semana.id, t.mesV.id, t.sem], ["sem-2026-12-14", "mes-2026-12", null]);
+
+// Conectar: hoy → semana (misma área, sin importar mayúsculas) → mes; las áreas con algo de hoy van primero.
+const sem2 = { items: [{ area: "Seprosoc", texto: "4 días de checadas" }, { area: "Polanco", texto: "cita" }, { area: "Polanco", texto: "5 negocios" }, { area: "Físico", texto: "6 de gym" }] };
+const mes2 = { items: [{ area: "Polanco", texto: "propuesta" }, { area: "Libro", texto: "4 libros" }] };
+const hoy2 = [{ area: "polanco ", texto: "ir a la cita", lista: "claude" }, { area: "Libro", texto: "leer 30 págs", lista: "claude" },
+  { texto: "llamar a Rubens", lista: "yo" }, { area: "Otra", texto: "x", lista: "claude" }];
+const c = conectar(hoy2, sem2, mes2);
+assert.deepEqual(c.grupos.map(g => [g.area, g.sem.length, g.hoy.length, g.mes?.texto ?? null]),
+  [["Polanco", 2, 1, "propuesta"], ["Libro", 0, 1, "4 libros"], ["Seprosoc", 1, 0, null], ["Físico", 1, 0, null]]);
+assert.deepEqual(c.sueltos.map(x => x.texto), ["llamar a Rubens", "x"]);
+assert.deepEqual(conectar([], null, null), { grupos: [], sueltos: [] });
 
 console.log("test_dia OK");

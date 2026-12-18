@@ -7,7 +7,7 @@
 import { getApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, runTransaction, deleteField } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
-import { manana, vigente as vigenteEn, tuDia } from "./dia.js"; // «Tu día»: users/{uid}/dias/{AAAA-MM-DD}
+import { manana, vigente as vigenteEn, tuDia, conectar } from "./dia.js"; // «Tu día»: users/{uid}/dias/{AAAA-MM-DD}
 
 // num: se guarda el número de la opción (1 = la primera), para ver tendencias. multi: lista de textos.
 const PREGUNTAS = [
@@ -322,8 +322,8 @@ const otroDia = () => { if (td.f === fecha()) return false; tdBorrar = null; avi
 const tdAbierto = () => !$("#td").classList.contains("hidden");
 async function cargarDia() {
   const f = fecha(), m = manana(f), lee = async r => { const s = await getDoc(r); return s.exists() ? s.data() : {}; };
-  const [dia, diaM, obj, reloj] = await Promise.all([lee(refDia(f)), lee(refDia(m)), lee(ref("objetivos")), lee(doc(db, "users", uid, "checkins", f))]);
-  return { f, m, dia, diaM, reloj, ...tuDia(f, dia, obj) };
+  const [dia, diaM, obj] = await Promise.all([lee(refDia(f)), lee(refDia(m)), lee(ref("objetivos"))]);
+  return { f, m, dia, diaM, semM: vigenteEn(obj, "semana", m), ...tuDia(f, dia, obj) };
 }
 async function refrescarTd(abrirSiFalta = false) {
   const yo = ++tdVuelta, u = uid;
@@ -355,39 +355,41 @@ function pintarTd() {
   if (!tdAbierto()) return;
   const el = $("#tdBody");
   if (!td) { el.innerHTML = `<p class="bt-sub">Cargando…</p>`; return; }
-  const hab = window.levelListo === uid && window.habitosHoy ? window.habitosHoy() : null;
   const yoM = td.diaM.yo || [];
   const conMarca = (k, x) => k in tdMarcas ? { ...x, done: tdMarcas[k] } : x;
   const items = td.items.map(x => conMarca("d" + x.lista + "|" + (x.area || "") + "|" + x.texto, x)), hechos = items.filter(x => x.done).length;
   const per = p => p && { ...p, items: (p.items || []).map(x => conMarca("o" + p.id + "|" + x.area + "|" + x.texto, x)) };
-  // Se repinta entera: se guardan lo que llevaba escrito para mañana y el foco (VoiceOver / teclado), y se reponen después.
-  const borrador = $("#tdMan input", el)?.value || "", a = el.contains(document.activeElement) ? document.activeElement : null;
-  const k = a && (a.name === "texto" ? "texto" : ["dobj", "obj", "habito", "quitar"].find(k => a.dataset[k] !== undefined)), v = k && a.dataset[k];
+  const semana = per(td.semana), { grupos, sueltos } = conectar(items, semana, td.mesV);
+  const semN = semana?.items?.length || 0, semH = semana ? semana.items.filter(x => x.done).length : 0;
+  const deHoy = x => casilla(`data-dobj="${esc(x.lista + "|" + (x.area || "") + "|" + x.texto)}"`, x, x.lista === "yo" ? "Tuyo · hoy" : "Hoy");
+  const deSem = x => casilla(`data-obj="${esc(semana.id + "|" + x.area + "|" + x.texto)}"`, x, "Semana");
+  const areasM = [...new Set((td.semM?.items || []).map(x => x.area))];
+  // Se repinta entera: se guardan lo que llevaba escrito para mañana (texto y área) y el foco (VoiceOver / teclado), y se reponen después.
+  const borrador = $("#tdMan input", el)?.value || "", areaB = $("#tdMan select", el)?.value || "";
+  const a = el.contains(document.activeElement) ? document.activeElement : null;
+  const k = a && (["texto", "area"].includes(a.name) ? a.name : ["dobj", "obj", "quitar", "reintentar"].find(k => a.dataset[k] !== undefined)), v = k && a.dataset[k];
   el.innerHTML = `
     <p class="bt-sub" style="margin:-4px 0 12px">${corta(td.f)}</p>
     ${td.dia.principal ? `<div class="bt-panel"><span class="bt-legend">🎯 Lo principal</span><b>${esc(td.dia.principal)}</b>
       ${td.dia.primera ? `<div class="bt-sub">Primera acción: ${esc(td.dia.primera)}</div>` : ""}</div>` : ""}
-    <h3 class="bt-plate">Objetivos de hoy · ${hechos}/${td.total}</h3>
-    ${items.map(x => casilla(`data-dobj="${esc(x.lista + "|" + (x.area || "") + "|" + x.texto)}"`, x, x.lista === "yo" ? "Tuyo" : x.area)).join("")
-      || `<p class="bt-sub">Hoy no hay objetivos. Los planeamos en «buenas noches», y abajo puedes agregar los tuyos para mañana.</p>`}
-    ${td.sem ? periodo(per(td.sem), "Tu semana") : ""}
+    <h3 class="bt-plate">Hoy · ${hechos}/${td.total}${semana ? ` <span class="bt-sub">· semana ${semH}/${semN}</span>` : ""}</h3>
+    ${td.total ? "" : `<p class="bt-sub">Hoy todavía no hay objetivos. Los planeamos en «buenas noches» o aquí con Claude, y abajo puedes agregar los tuyos para mañana.</p>`}
+    ${grupos.map(g => `<div class="td-grupo"><div class="td-area"><span class="bt-legend">${esc(g.area)}</span>
+        ${g.mes ? `<span class="bt-sub">Mes: ${esc(g.mes.texto)}</span>` : ""}</div>
+      ${g.sem.map(deSem).join("")}<div class="td-hoy">${g.hoy.map(deHoy).join("")}</div></div>`).join("")}
+    ${sueltos.length ? `<h3 class="bt-plate">Otros de hoy</h3>${sueltos.map(x => casilla(`data-dobj="${esc(x.lista + "|" + (x.area || "") + "|" + x.texto)}"`, x, x.lista === "yo" ? "Tuyo" : x.area)).join("")}` : ""}
     ${td.mes ? periodo(per(td.mes), "Tu mes") : ""}
-    <h3 class="bt-plate">Hábitos · ${hab ? `${hab.filter(h => h.done).length}/${hab.length}` : "…"}</h3>
-    ${hab ? `<div class="td-habs">${hab.map((h, i) => `<button type="button" class="td-hab${h.done ? " done" : ""}" data-habito="${i}" aria-pressed="${h.done}">
-      <span aria-hidden="true">${esc(h.emoji || "•")}</span>${esc(h.name)}</button>`).join("")}</div>` : `<p class="bt-sub">Cargando tus hábitos…</p>`}
-    <h3 class="bt-plate">Reloj · ${RELOJ.filter(r => cumple(td.reloj, r)).length}/${RELOJ.length} metas</h3>
-    <div class="bt-panel">${RELOJ.map(r => { const n = entero(td.reloj[r.k], r.max);
-      return `<div class="bt-mh" style="margin:0"><span>${r.t}</span><b>${n === null ? "—" : miles(n)} / ${miles(r.meta)}${cumple(td.reloj, r) ? " ✓" : ""}</b></div>
-        <div class="bt-bar" style="margin:0 0 8px"><i style="width:${Math.min(1, (n ?? 0) / r.meta) * 100}%"></i></div>`; }).join("")}
-      <span class="bt-sub">Se llena con el Atajo del iPhone o en Bitácora → Hoy.</span></div>
     <h3 class="bt-plate">Para mañana</h3>
     <form id="tdMan" class="bt-panel bt-form"><span class="bt-legend">${corta(td.m)} · se suma a lo que planeemos en «buenas noches»</span>
-      <input name="texto" placeholder="Ej. Llamar a Rubens" required maxlength="120"><button class="bt-cta" type="submit">Agregar</button></form>
-    ${tdFallidos.map(t => `<div class="bt-panel bt-item"><div><span class="bt-sub bt-warn">No se guardó</span> ${esc(t)}</div><div class="bt-acts"><button type="button" data-reintentar="${esc(t)}">Reintentar</button></div></div>`).join("")}
-    ${yoM.map(x => `<div class="bt-panel bt-item"><div>${esc(x.texto)}</div><div class="bt-acts"><button type="button" data-quitar="${esc(x.texto)}">${tdBorrar === x.texto ? "¿Seguro?" : "Quitar"}</button></div></div>`).join("")}
+      <input name="texto" placeholder="Ej. Llamar a Rubens" required maxlength="120">
+      ${areasM.length ? `<select name="area" aria-label="A qué objetivo de la semana ayuda"><option value="">Sin objetivo de la semana</option>${areasM.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join("")}</select>` : ""}
+      <button class="bt-cta" type="submit">Agregar</button></form>
+    ${tdFallidos.map(x => `<div class="bt-panel bt-item"><div><span class="bt-sub bt-warn">No se guardó</span> ${esc(x.texto)}</div><div class="bt-acts"><button type="button" data-reintentar="${esc(x.texto)}">Reintentar</button></div></div>`).join("")}
+    ${yoM.map(x => `<div class="bt-panel bt-item"><div>${x.area ? `<span class="bt-sub">${esc(x.area)}</span> ` : ""}${esc(x.texto)}</div><div class="bt-acts"><button type="button" data-quitar="${esc(x.texto)}">${tdBorrar === x.texto ? "¿Seguro?" : "Quitar"}</button></div></div>`).join("")}
     <button class="bt-cta" type="button" data-cerrar style="margin-top:16px">Empezar el día</button>`;
   if (borrador) $("#tdMan input", el).value = borrador;
-  if (k) (k === "texto" ? $("#tdMan input", el) : [...el.querySelectorAll(`[data-${k}]`)].find(e => e.dataset[k] === v))?.focus({ preventScroll: true });
+  if (areaB && $("#tdMan select", el)) $("#tdMan select", el).value = areaB;
+  if (k) (["texto", "area"].includes(k) ? $(`#tdMan [name=${k}]`, el) : [...el.querySelectorAll(`[data-${k}]`)].find(e => e.dataset[k] === v))?.focus({ preventScroll: true });
 }
 function abrirTd() {
   $("#td").classList.remove("hidden"); document.body.style.overflow = "hidden";
@@ -402,13 +404,8 @@ function cerrarTd() {
 async function onClickTd(e) {
   const b = e.target.closest("button, input[data-obj], input[data-dobj]"); if (!b) return;
   if (b.dataset.cerrar !== undefined) return cerrarTd();
-  if (b.dataset.habito) { // mismo botón que la lista de hábitos: XP, rachas y logros los lleva index.html
-    const h = window.habitosHoy?.()[Number(b.dataset.habito)];
-    if (h) { window.togH(h.id); pintarTd(); }
-    return;
-  }
   if (!td || otroDia()) return; // antes de guardar cualquier casilla: con el día viejo, la semana o el mes serían los de antes
-  if (b.dataset.reintentar) { const t = b.dataset.reintentar; tdFallidos = tdFallidos.filter(x => x !== t); pintarTd(); return guardarManana(t); }
+  if (b.dataset.reintentar) { const x = tdFallidos.find(x => x.texto === b.dataset.reintentar); if (!x) return; tdFallidos = tdFallidos.filter(y => y !== x); pintarTd(); return guardarManana(x.texto, x.area); }
   if (b.dataset.obj) { const k = "o" + b.dataset.obj, v = b.checked; tdMarcas[k] = v; return marcarObjetivo(b).then(ok => ok || soltarMarca(k, v)); }
   const f = td.f, m = td.m;
   if (b.dataset.dobj) {
@@ -433,20 +430,21 @@ async function onClickTd(e) {
 async function onSubmitTd(e) {
   e.preventDefault();
   if (!td || otroDia()) return; // lo escrito se queda en el campo para el «mañana» nuevo
-  const f = e.target, texto = (f.elements.texto?.value || "").trim();
+  const f = e.target, texto = (f.elements.texto?.value || "").trim(), area = f.elements.area?.value || "";
   if (!texto) return;
-  f.elements.texto.value = ""; // antes del repintado, que repone lo que haya escrito
-  guardarManana(texto);
+  f.elements.texto.value = ""; if (f.elements.area) f.elements.area.value = ""; // antes del repintado, que repone lo que haya escrito
+  guardarManana(texto, area);
 }
-async function guardarManana(texto) {
+// area = a qué objetivo de la semana ayuda (así se conecta en «Tu día» de mañana); vacía = suelto.
+async function guardarManana(texto, area = "") {
   const r = refDia(td.m), u = uid;
   tdVuelta++;
-  const ok = await enFila(() => cambiar("diaM", d => { d.yo = d.yo || []; if (!d.yo.some(x => x.texto === texto)) d.yo.push({ texto, done: false }); }, r));
+  const ok = await enFila(() => cambiar("diaM", d => { d.yo = d.yo || []; if (!d.yo.some(x => x.texto === texto)) d.yo.push({ texto, ...(area && { area }), done: false }); }, r));
   if (u !== uid) return; // cambió la cuenta mientras guardaba: nada de esta sesión se muestra en la otra
   if (ok) return aviso("Agregado para mañana ✓");
-  const i = $("#tdMan input");
-  if (i && !i.value) i.value = texto;                 // el campo está libre: regresa ahí para reintentar
-  else { tdFallidos.push(texto); pintarTd(); }        // ya escribías otro: se queda abajo con «Reintentar»
+  const i = $("#tdMan input"), sel = $("#tdMan select");
+  if (i && !i.value) { i.value = texto; if (sel) sel.value = area; } // el campo está libre: regresa ahí para reintentar
+  else { tdFallidos.push({ texto, area }); pintarTd(); }             // ya escribías otro: se queda abajo con «Reintentar»
 }
 
 function montar() {
@@ -525,9 +523,11 @@ function montar() {
 @keyframes tdAbre{from{opacity:0;transform:scale(.25)}}
 #td.hidden,#tdFab.hidden{display:none}
 #td .td-wrap{max-width:480px;margin:0 auto;padding:16px 16px 168px;outline:none}
-#td .td-habs{display:flex;flex-wrap:wrap;gap:8px}
-#td .td-hab{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;background:var(--b-panel2);border:2px solid var(--b-ink);color:var(--b-dust);cursor:pointer}
-#td .td-hab.done{color:var(--b-text);outline:2px solid var(--b-acc);outline-offset:-4px}
+#td .td-grupo{margin:0 0 14px}
+#td .td-area{display:flex;flex-direction:column;gap:2px;margin:0 0 6px}
+#td .td-area .bt-legend{margin:0}
+#td .td-hoy{margin-left:18px;padding-left:10px;border-left:2px solid var(--b-acc)}
+#td .td-hoy:empty{display:none}
 @media (prefers-reduced-motion:reduce){#tdFab.tdf-pulso,#td{animation:none}#tdFab .tdf-anillo{transition:none}}
 #btAviso{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:960;padding:8px 16px;background:var(--b-ink,#0b0913);color:var(--b-ok,#8fe3cf);opacity:0;transition:opacity .2s ease-out;pointer-events:none}
 #btAviso.on{opacity:1}

@@ -2238,8 +2238,6 @@ function renderMissions(){
 }
 
 // ── Actions ──
-// Para «Tu día» (bitacora.js). Si la app quedó abierta desde antes de medianoche, primero se cierra ese día.
-window.habitosHoy=()=>{const d=S.lastDate;dayReset();if(S.lastDate!==d){scheduleSave();render();}return S.habits.map(h=>({id:h.id,name:h.name,emoji:h.emoji,done:!!h.done}));};
 window.togH=function(id){
   dayReset(); // igual que togY: con el día ya cerrado, el clic cuenta para hoy y no para ayer
   const h=S.habits.find(x=>x.id===id);if(!h)return;
