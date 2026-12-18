@@ -6,7 +6,9 @@ const dia12 = f => new Date(f + "T12:00");
 export const manana = f => { const d = dia12(f); d.setDate(d.getDate() + 1); return fechaDe(d); };
 export const esDomingo = f => dia12(f).getDay() === 0;
 export const finDeMes = f => manana(f).endsWith("-01");
-export const vigente = (o, tipo, f) => Object.values(o || {}).find(p => p?.tipo === tipo && p.desde <= f && f <= p.hasta) || null;
+// El id del periodo es SIEMPRE el nombre de su campo (sem-…/mes-…): con eso se guarda; un `id` escrito a mano que no
+// coincida haría que los guardados no encuentren nada.
+export const vigente = (o, tipo, f) => { const e = Object.entries(o || {}).find(([, p]) => p?.tipo === tipo && p.desde <= f && f <= p.hasta); return e ? { ...e[1], id: e[0] } : null; };
 
 // Qué muestra la ventana hoy y cuánto falta. Solo objetivos (los hábitos tienen su lista): los del día, y la semana y el
 // mes vigentes (semana/mes) para conectarlos. Para abrirla sola cuentan los del día, más la semana en domingo y el mes

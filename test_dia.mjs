@@ -73,4 +73,9 @@ a = medir({ area: "Tremble", texto: "4 niveles", manual: true, medidas: [{ clave
 assert.equal(a.listo, false); // manual: solo enseña el avance
 assert.equal(medir({ area: "X", texto: "sin medidas" }, P, hab, dias3), null);
 
+// El id sale del nombre del campo aunque el periodo traiga otro o ninguno.
+assert.equal(tuDia("2026-12-17", {}, { "sem-2026-12-14": { ...obj["sem-2026-12-14"], id: "otro" } }).semana.id, "sem-2026-12-14");
+const { id: _sin, ...sinId } = obj["sem-2026-12-14"];
+assert.equal(tuDia("2026-12-17", {}, { "sem-2026-12-14": sinId }).semana.id, "sem-2026-12-14");
+
 console.log("test_dia OK");

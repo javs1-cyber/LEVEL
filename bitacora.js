@@ -214,10 +214,10 @@ const cerrar = () => { $("#bt").classList.add("hidden"); if (!tdAbierto()) docum
 // Los guardados de casillas van en fila, en el orden de los clics: así siempre gana el último, aunque la conexión sea lenta.
 // Cuando ya no queda nada en fila se repinta «Tu día» con lo guardado (si falló, la casilla regresa), o solo su círculo
 // si está cerrada. Devuelve si ESTE guardado salió bien.
-async function enFila(fn) {
+async function enFila(fn, callado = false) { // callado: guardado de fondo que Javier no tocó (sin aviso si falla)
   pendientes++;
   let ok = true;
-  await (filaObj = filaObj.then(async () => { try { await fn(); } catch (err) { ok = false; console.error("Bitácora", err); aviso("No se pudo guardar"); } }));
+  await (filaObj = filaObj.then(async () => { try { await fn(); } catch (err) { ok = false; console.error("Bitácora", err); if (!callado) aviso("No se pudo guardar"); } }));
   if (!--pendientes) {
     if (uid) refrescarTd();
   }
@@ -308,10 +308,13 @@ async function cargarDia() {
   return { f, m, dia, diaM, rango, semM: vigenteEn(obj, "semana", m), ...t };
 }
 // Los objetivos del día de todo el periodo (semana y mes), para contar las medidas con clave. Una sola consulta.
+// Si la consulta falla, «Tu día» carga igual: solo se cuenta lo de hoy.
 async function diasEntre(desde, hasta) {
-  const s = await getDocs(query(collection(db, "users", uid, "dias"), where(documentId(), ">=", desde), where(documentId(), "<=", hasta)));
-  const o = {}; s.forEach(d => { const x = d.data(); o[d.id] = [...(x.claude || []), ...(x.yo || [])]; });
-  return o;
+  try {
+    const s = await getDocs(query(collection(db, "users", uid, "dias"), where(documentId(), ">=", desde), where(documentId(), "<=", hasta)));
+    const o = {}; s.forEach(d => { const x = d.data(); o[d.id] = [...(x.claude || []), ...(x.yo || [])]; });
+    return o;
+  } catch (err) { console.error("Tu día: días del periodo", err); return {}; }
 }
 // Lo de hoy con lo que acabas de palomear aunque siga guardándose.
 const conMarca = (k, x) => k in tdMarcas ? { ...x, done: tdMarcas[k] } : x;
@@ -326,8 +329,10 @@ function avances(hoy) {
   return r;
 }
 // Lo medido se guarda en la base (done y avance) para que la Bitácora, «buenas noches» y nivel.py lo vean igual.
-// Un cambio que no se pudo guardar no se reintenta en cada repintado (se reintenta al recargar la app).
-const yaFallo = new Set();
+// Freno contra bucles: cada objetivo recuerda el último valor que se intentó guardar y no lo repite (si falló o no se
+// encontró, no se reintenta en cada recarga; si el valor cambia, p. ej. al desmarcar, sí se guarda). Se limpia al
+// cambiar de cuenta.
+const ultimoIntento = new Map();
 function sincronizar() {
   if (!td || td.f !== fecha() || pendientes) return;
   const av = avances(hoyMarcados()), cambios = [];
@@ -336,16 +341,15 @@ function sincronizar() {
     if (!a || a.ms.some(m => m.n === null)) continue;
     const avance = a.ms.map(m => m.n), done = x.manual ? !!x.done : a.listo;
     if (!!x.done === done && JSON.stringify(x.avance || []) === JSON.stringify(avance)) continue;
-    const k = [p.id, x.area, x.texto, done, avance].join("|");
-    if (!yaFallo.has(k)) cambios.push({ k, pid: p.id, area: x.area, texto: x.texto, done, avance });
+    const ik = p.id + "|" + x.area + "|" + x.texto, v = JSON.stringify([done, avance]);
+    if (ultimoIntento.get(ik) === v) continue;
+    ultimoIntento.set(ik, v); cambios.push({ pid: p.id, area: x.area, texto: x.texto, done, avance });
   }
   if (!cambios.length) return;
   const r = ref("objetivos");
-  enFila(() => cambiar("objetivos", d => { for (const c of cambios) {
-    const x = (d[c.pid]?.items || []).find(x => x.area === c.area && x.texto === c.texto);
-    if (x && !x.manual) x.done = c.done;
-    if (x) x.avance = c.avance;
-  } }, r)).then(ok => { if (!ok) cambios.forEach(c => yaFallo.add(c.k)); });
+  enFila(() => cambiar("objetivos", d => { for (const c of cambios) // todos los que coincidan (dos iguales se quedan iguales)
+    for (const x of (d[c.pid]?.items || []).filter(x => x.area === c.area && x.texto === c.texto)) { if (!x.manual) x.done = c.done; x.avance = c.avance; }
+  }, r), true);
 }
 async function refrescarTd(abrirSiFalta = false) {
   const yo = ++tdVuelta, u = uid;
@@ -610,7 +614,7 @@ function arrancar(intentos = 0) {
   db = getFirestore(app);
   montar();
   onAuthStateChanged(getAuth(app), u => {
-    uid = u?.uid || null; cache = {}; td = null; tdVuelta++; tdBorrar = null; tdMarcas = {}; tdFallidos = []; yaFallo.clear();
+    uid = u?.uid || null; cache = {}; td = null; tdVuelta++; tdBorrar = null; tdMarcas = {}; tdFallidos = []; ultimoIntento.clear();
     $("#tdBody").innerHTML = ""; // lo de la cuenta anterior (incluido un borrador de «Para mañana») no pasa a la nueva
     $("#btFab").classList.toggle("hidden", !uid);
     $("#tdFab").classList.toggle("hidden", !uid);
