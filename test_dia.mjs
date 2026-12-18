@@ -1,0 +1,38 @@
+// Prueba de la lógica de «Tu día» (dia.js): node test_dia.mjs
+import assert from "node:assert/strict";
+import { tuDia, esDomingo, finDeMes, manana } from "./dia.js";
+
+const obj = {
+  "sem-2026-12-14": { id: "sem-2026-12-14", tipo: "semana", desde: "2026-12-14", hasta: "2026-12-20", items: [{ area: "Polanco", texto: "3 altas", done: false }, { area: "Físico", texto: "handstand", done: true }] },
+  "mes-2026-12": { id: "mes-2026-12", tipo: "mes", desde: "2026-12-01", hasta: "2026-12-31", items: [{ area: "Chino", texto: "HSK 2", done: false }] },
+};
+const dia = { claude: [{ area: "Seprosoc", texto: "checador", done: true }, { area: "Polanco", texto: "deck", done: false }], yo: [{ texto: "llamar a Rubens", done: false }] };
+
+assert.equal(esDomingo("2026-12-20"), true);
+assert.equal(esDomingo("2026-12-17"), false);
+assert.equal(finDeMes("2026-12-31"), true);
+assert.equal(finDeMes("2027-02-28"), true);
+assert.equal(finDeMes("2028-02-28"), false); // bisiesto
+assert.equal(manana("2026-12-31"), "2027-01-01");
+
+// Entre semana: solo cuentan los del día (claude + yo); semana y mes no salen.
+let t = tuDia("2026-12-17", dia, obj);
+assert.deepEqual([t.hechos, t.total, t.faltan, t.sem, t.mes], [1, 3, 2, null, null]);
+assert.deepEqual(t.items.map(x => x.lista), ["claude", "claude", "yo"]);
+
+// Domingo: se suman los pendientes de la semana vigente.
+t = tuDia("2026-12-20", dia, obj);
+assert.equal(t.sem.id, "sem-2026-12-14");
+assert.equal(t.faltan, 3);
+
+// Último día del mes: se suman los del mes (y no los de una semana que no está vigente).
+t = tuDia("2026-12-31", dia, obj);
+assert.deepEqual([t.sem, t.mes.id, t.faltan], [null, "mes-2026-12", 3]);
+
+// Todo marcado = no hay que abrir la ventana; sin datos tampoco.
+t = tuDia("2026-12-17", { claude: [{ texto: "a", done: true }], yo: [] }, obj);
+assert.equal(t.faltan, 0);
+t = tuDia("2026-12-17", undefined, undefined);
+assert.deepEqual([t.total, t.faltan], [0, 0]);
+
+console.log("test_dia OK");

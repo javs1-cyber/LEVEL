@@ -1699,8 +1699,9 @@ onAuthStateChanged(auth, async(user)=>{
     showSec(curSec,true);
     const el=document.getElementById('userEmailLabel');
     if(el)el.textContent=user.email;
+    window.levelListo=user.uid;dispatchEvent(new Event('level:listo')); // «Tu día» (bitacora.js) espera a que S tenga los hábitos
   } else {
-    currentUser=null;
+    currentUser=null;window.levelListo=null;
     document.getElementById('authScreen').classList.remove('hidden');
     document.getElementById('mainApp').classList.add('hidden');
     loadingOn(false);
@@ -2228,6 +2229,7 @@ function renderMissions(){
 }
 
 // ── Actions ──
+window.habitosHoy=()=>S.habits.map(h=>({id:h.id,name:h.name,emoji:h.emoji,done:!!h.done})); // para «Tu día» (bitacora.js)
 window.togH=function(id){
   const h=S.habits.find(x=>x.id===id);if(!h)return;
   const prevLv=getLv(S.totalXP).lv;

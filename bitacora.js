@@ -7,6 +7,7 @@
 import { getApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, runTransaction, deleteField } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { manana, vigente as vigenteEn, tuDia } from "./dia.js"; // «Tu día»: users/{uid}/dias/{AAAA-MM-DD}
 
 // num: se guarda el número de la opción (1 = la primera), para ver tendencias. multi: lista de textos.
 const PREGUNTAS = [
@@ -162,7 +163,7 @@ async function vistaPodcasts(el) {
 // ── Objetivos ──
 // users/{uid}/bitacora/objetivos: un campo por periodo («sem-AAAA-MM-DD» o «mes-AAAA-MM») = {id, tipo, desde, hasta, reto?, items: [{area, texto, done}]}.
 // Un campo por periodo para que Claude cargue semanas futuras sin pisar las casillas de la actual. La vista elige el periodo de hoy.
-const vigente = (o, tipo) => Object.values(o).find(p => p?.tipo === tipo && p.desde <= fecha() && fecha() <= p.hasta);
+const vigente = (o, tipo) => vigenteEn(o, tipo, fecha());
 function periodo(p, titulo) {
   if (!p) return "";
   const items = p.items || [], n = items.filter(x => x.done).length;
@@ -224,28 +225,32 @@ function aviso(t) { const a = $("#btAviso"); a.textContent = t; a.classList.add(
 const abrir = () => { $("#bt").classList.remove("hidden"); document.body.style.overflow = "hidden"; pintar(); };
 const cerrar = () => { $("#bt").classList.add("hidden"); document.body.style.overflow = ""; };
 
+// Los guardados de casillas van en fila, en el orden de los clics: así siempre gana el último, aunque la conexión sea lenta.
+// Cuando ya no queda nada en fila se repinta con lo guardado (si falló, la casilla regresa): la Bitácora si sigue en
+// Objetivos y «Tu día» si está abierto.
+async function enFila(fn) {
+  pendientes++;
+  await (filaObj = filaObj.then(async () => { try { await fn(); } catch (err) { console.error("Bitácora", err); aviso("No se pudo guardar"); } }));
+  if (--pendientes) return;
+  if (tab === "objetivos") pintar();
+  if (tdAbierto()) refrescarTd();
+}
+function marcarObjetivo(b) {
+  // Se busca por área y texto, no por posición: Claude puede reescribir la lista mientras la pestaña está abierta.
+  // La referencia se fija al hacer clic (es de esta cuenta), y el clic cancela cualquier repintado que siga cargando.
+  const [pid, area, ...t] = b.dataset.obj.split("|"), texto = t.join("|"), done = b.checked, r = ref("objetivos");
+  if (tab === "objetivos") vuelta++; // si ya eligió otra pestaña que sigue cargando, esa carga no se cancela
+  tdVuelta++;
+  return enFila(async () => {
+    let hallado = false;
+    await cambiar("objetivos", d => { const x = (d[pid]?.items || []).find(x => x.area === area && x.texto === texto); if (x) { x.done = done; hallado = true; } }, r);
+    if (!hallado) aviso("Ese objetivo cambió: aquí está la lista nueva");
+  });
+}
+
 async function onClick(e) {
   const b = e.target.closest("button, input[data-hito], input[data-obj]"); if (!b) return;
-  if (b.dataset.obj) {
-    // Se busca por área y texto, no por posición: Claude puede reescribir la lista mientras la pestaña está abierta.
-    const [pid, area, ...t] = b.dataset.obj.split("|"), texto = t.join("|"), done = b.checked;
-    // Los guardados van en fila, en el orden de los clics: así siempre gana el último, aunque la conexión sea lenta.
-    // La referencia se fija al hacer clic (es de esta cuenta), y el clic cancela cualquier repintado que siga cargando.
-    const r = ref("objetivos");
-    if (tab === "objetivos") vuelta++; // si ya eligió otra pestaña que sigue cargando, esa carga no se cancela
-    pendientes++;
-    const mio = filaObj = filaObj.then(async () => {
-      try {
-        let hallado = false;
-        await cambiar("objetivos", d => { const x = (d[pid]?.items || []).find(x => x.area === area && x.texto === texto); if (x) { x.done = done; hallado = true; } }, r);
-        if (!hallado) aviso("Ese objetivo cambió: aquí está la lista nueva");
-      } catch (err) { console.error("Bitácora", err); aviso("No se pudo guardar"); }
-    });
-    await mio;
-    // Repinta con lo guardado cuando ya no queda nada en fila (si falló, la casilla regresa); no si ya cambió de pestaña.
-    if (--pendientes === 0 && tab === "objetivos") pintar();
-    return;
-  }
+  if (b.dataset.obj) return marcarObjetivo(b);
   if (b.dataset.tab) { tab = b.dataset.tab; borrar = null; return pintar(); }
   if (b.dataset.dia) { dia = Number(b.dataset.dia); return pintar(); }
   if (b.dataset.libro) {
@@ -295,6 +300,103 @@ async function onSubmit(e) {
   } catch (err) { console.error("Bitácora", err); aviso(err.code === "permission-denied" ? "Faltan las reglas de Firestore" : "No se pudo guardar"); }
 }
 
+// ── Tu día ──
+// Ventana con los objetivos de hoy (los de «buenas noches» + los que agregaste ayer), tus hábitos, la semana en domingo,
+// el mes en su último día y «Para mañana». Sale sola cada vez que abres la app mientras falte algún objetivo por marcar,
+// y el círculo de abajo a la izquierda la abre y la cierra cuando quieras.
+const refDia = f => doc(db, "users", uid, "dias", f);
+let td = null, tdVuelta = 0, ocultaDesde = 0;
+const tdAbierto = () => !$("#td").classList.contains("hidden");
+async function cargarDia() {
+  const f = fecha(), m = manana(f), lee = async r => { const s = await getDoc(r); return s.exists() ? s.data() : {}; };
+  const [dia, diaM, obj] = await Promise.all([lee(refDia(f)), lee(refDia(m)), lee(ref("objetivos"))]);
+  return { f, m, dia, diaM, ...tuDia(f, dia, obj) };
+}
+async function refrescarTd(abrirSiFalta = false) {
+  const yo = ++tdVuelta, u = uid;
+  let d;
+  try { d = await cargarDia(); } catch (err) { console.error("Tu día", err); return; }
+  if (yo !== tdVuelta || u !== uid) return; // un clic o un cambio de cuenta mientras cargaba: esta carga ya no vale
+  td = d;
+  if (abrirSiFalta && td.faltan && !tdAbierto()) abrirTd(); else pintarTd();
+}
+function pintarFab() {
+  const fab = $("#tdFab"), abierto = tdAbierto(), t = td || { hechos: 0, total: 0, faltan: 0 };
+  const p = t.total ? t.hechos / t.total : 0, C = 2 * Math.PI * 25;
+  fab.classList.toggle("tdf-pulso", !!t.faltan && !abierto);
+  fab.setAttribute("aria-expanded", abierto);
+  fab.setAttribute("aria-label", abierto ? "Cerrar Tu día" : `Tu día: ${t.hechos} de ${t.total} objetivos`);
+  fab.innerHTML = `<svg viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25" class="tdf-fondo"/>
+    <circle cx="30" cy="30" r="25" class="tdf-anillo" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - p)}"/></svg>
+    <b>${abierto ? "✕" : t.total ? `${t.hechos}/${t.total}` : "Hoy"}</b>`;
+}
+const casilla = (data, x, etiqueta) => `<label class="bt-panel bt-hito${x.done ? " done" : ""}">
+  <input type="checkbox" ${data}${x.done ? " checked" : ""}><span>${etiqueta ? `<span class="bt-sub">${esc(etiqueta)}</span> ` : ""}${esc(x.texto)}</span></label>`;
+function pintarTd() {
+  pintarFab();
+  if (!tdAbierto()) return;
+  const el = $("#tdBody");
+  if (!td) { el.innerHTML = `<p class="bt-sub">Cargando…</p>`; return; }
+  const hab = window.levelListo === uid && window.habitosHoy ? window.habitosHoy() : null;
+  const yoM = td.diaM.yo || [];
+  el.innerHTML = `
+    <p class="bt-sub" style="margin:-4px 0 12px">${corta(td.f)}</p>
+    ${td.dia.principal ? `<div class="bt-panel"><span class="bt-legend">🎯 Lo principal</span><b>${esc(td.dia.principal)}</b>
+      ${td.dia.primera ? `<div class="bt-sub">Primera acción: ${esc(td.dia.primera)}</div>` : ""}</div>` : ""}
+    <h3 class="bt-plate">Objetivos de hoy · ${td.hechos}/${td.total}</h3>
+    ${td.items.map(x => casilla(`data-dobj="${esc(x.lista + "|" + x.texto)}"`, x, x.lista === "yo" ? "Tuyo" : x.area)).join("")
+      || `<p class="bt-sub">Hoy no hay objetivos. Los planeamos en «buenas noches», y abajo puedes agregar los tuyos para mañana.</p>`}
+    ${td.sem ? periodo(td.sem, "Tu semana") : ""}
+    ${td.mes ? periodo(td.mes, "Tu mes") : ""}
+    <h3 class="bt-plate">Hábitos · ${hab ? `${hab.filter(h => h.done).length}/${hab.length}` : "…"}</h3>
+    ${hab ? `<div class="td-habs">${hab.map((h, i) => `<button type="button" class="td-hab${h.done ? " done" : ""}" data-habito="${i}" aria-pressed="${h.done}">
+      <span aria-hidden="true">${esc(h.emoji || "•")}</span>${esc(h.name)}</button>`).join("")}</div>` : `<p class="bt-sub">Cargando tus hábitos…</p>`}
+    <h3 class="bt-plate">Para mañana</h3>
+    <form id="tdMan" class="bt-panel bt-form"><span class="bt-legend">${corta(td.m)} · se suma a lo que planeemos en «buenas noches»</span>
+      <input name="texto" placeholder="Ej. Llamar a Rubens" required maxlength="120"><button class="bt-cta" type="submit">Agregar</button></form>
+    ${yoM.map(x => `<div class="bt-panel bt-item"><div>${esc(x.texto)}</div><div class="bt-acts"><button type="button" data-quitar="${esc(x.texto)}">Quitar</button></div></div>`).join("")}
+    <button class="bt-cta" type="button" data-cerrar style="margin-top:16px">Empezar el día</button>`;
+}
+function abrirTd() {
+  $("#td").classList.remove("hidden"); document.body.style.overflow = "hidden";
+  pintarTd(); $("#td .td-wrap").focus({ preventScroll: true });
+}
+function cerrarTd() {
+  if (!tdAbierto()) return;
+  $("#td").classList.add("hidden"); if ($("#bt").classList.contains("hidden")) document.body.style.overflow = "";
+  pintarFab(); $("#tdFab").focus({ preventScroll: true });
+}
+async function onClickTd(e) {
+  const b = e.target.closest("button, input[data-obj], input[data-dobj]"); if (!b) return;
+  if (b.dataset.cerrar !== undefined) return cerrarTd();
+  if (b.dataset.obj) return marcarObjetivo(b);
+  if (b.dataset.habito) { // mismo botón que la lista de hábitos: XP, rachas y logros los lleva index.html
+    const h = window.habitosHoy?.()[Number(b.dataset.habito)];
+    if (h) { window.togH(h.id); pintarTd(); }
+    return;
+  }
+  if (!td) return;
+  const f = td.f, m = td.m;
+  if (b.dataset.dobj) {
+    const [lista, ...t] = b.dataset.dobj.split("|"), texto = t.join("|"), done = b.checked, r = refDia(f);
+    tdVuelta++;
+    return enFila(() => cambiar("dia", d => { const x = (d[lista] || []).find(x => x.texto === texto); if (x) x.done = done; }, r));
+  }
+  if (b.dataset.quitar) {
+    const texto = b.dataset.quitar, r = refDia(m);
+    tdVuelta++;
+    return enFila(() => cambiar("diaM", d => { d.yo = (d.yo || []).filter(x => x.texto !== texto); }, r));
+  }
+}
+async function onSubmitTd(e) {
+  e.preventDefault();
+  const f = e.target, texto = (f.elements.texto?.value || "").trim(), r = refDia(td.m);
+  if (!texto) return;
+  tdVuelta++;
+  await enFila(() => cambiar("diaM", d => { d.yo = d.yo || []; if (!d.yo.some(x => x.texto === texto)) d.yo.push({ texto, done: false }); }, r));
+  aviso("Agregado para mañana ✓");
+}
+
 function montar() {
   document.head.insertAdjacentHTML("beforeend", `<style>
 #bt,#btFab{--b-night:var(--bg,#1d1d25);--b-panel:var(--panel,#201e2a);--b-panel2:var(--panel-2,#2a2737);--b-ink:var(--bg-deep,#15151b);
@@ -306,54 +408,75 @@ function montar() {
 #bt{position:fixed;inset:0;z-index:950;overflow-y:auto;color:var(--b-text);background:radial-gradient(ellipse at center,var(--b-panel2) 0%,var(--b-night) 70%);
   font:15px/1.45 var(--f-body,'Inter',system-ui,sans-serif)}
 #bt.hidden,#btFab.hidden,#bt .hidden{display:none}
-#bt .bt-wrap{max-width:480px;margin:0 auto;padding:16px 16px 96px}
-#bt .bt-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
-#bt h2{margin:0;font:28px/1 var(--f-display,'Jersey 15',system-ui);color:var(--b-acc)}
-#bt button,#bt input,#bt select{font:inherit;color:inherit}
-#bt :focus-visible{outline:2px solid var(--b-gilt);outline-offset:2px}
-#bt .bt-x{min-width:44px;min-height:44px;background:none;border:0;font-size:24px;cursor:pointer;color:var(--b-dust)}
-#bt .bt-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-#bt .bt-chip{min-height:44px;padding:0 12px;background:var(--b-panel);border:2px solid var(--b-ink);color:var(--b-dust);cursor:pointer;
+:is(#bt,#td) .bt-wrap{max-width:480px;margin:0 auto;padding:16px 16px 96px}
+:is(#bt,#td) .bt-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+:is(#bt,#td) h2{margin:0;font:28px/1 var(--f-display,'Jersey 15',system-ui);color:var(--b-acc)}
+:is(#bt,#td) button,:is(#bt,#td) input,:is(#bt,#td) select{font:inherit;color:inherit}
+:is(#bt,#td) :focus-visible{outline:2px solid var(--b-gilt);outline-offset:2px}
+:is(#bt,#td) .bt-x{min-width:44px;min-height:44px;background:none;border:0;font-size:24px;cursor:pointer;color:var(--b-dust)}
+:is(#bt,#td) .bt-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+:is(#bt,#td) .bt-chip{min-height:44px;padding:0 12px;background:var(--b-panel);border:2px solid var(--b-ink);color:var(--b-dust);cursor:pointer;
   font:13px var(--f-ui,'Rajdhani',system-ui);letter-spacing:.14em;text-transform:uppercase}
-#bt .bt-chip.on{color:var(--b-text);outline:1px solid var(--b-acc);outline-offset:-5px}
-#bt .bt-panel{display:block;background:var(--b-panel);border:2px solid var(--b-ink);outline:1px solid color-mix(in srgb,var(--b-gilt) 45%,transparent);outline-offset:-5px;
+:is(#bt,#td) .bt-chip.on{color:var(--b-text);outline:1px solid var(--b-acc);outline-offset:-5px}
+:is(#bt,#td) .bt-panel{display:block;background:var(--b-panel);border:2px solid var(--b-ink);outline:1px solid color-mix(in srgb,var(--b-gilt) 45%,transparent);outline-offset:-5px;
   padding:12px 16px;margin:0 0 8px;box-shadow:0 3px 0 var(--b-ink);clip-path:polygon(8px 0,calc(100% - 8px) 0,100% 8px,100% calc(100% - 8px),calc(100% - 8px) 100%,8px 100%,0 calc(100% - 8px),0 8px)}
-#bt legend,#bt .bt-legend{display:block;font:13px var(--f-ui,'Rajdhani',system-ui);letter-spacing:.14em;text-transform:uppercase;color:var(--b-gilt);margin-bottom:8px;padding:0}
-#bt fieldset{min-width:0}
-#bt legend{float:left;width:100%}
-#bt .bt-ops{clear:both}
-#bt .bt-ops{display:flex;flex-wrap:wrap;gap:8px}
-#bt .bt-nums{clear:both;display:grid;grid-template-columns:1fr 1fr;gap:0 8px}
-#bt .bt-nums input{font-variant-numeric:tabular-nums}
-#bt .bt-op{position:relative}
-#bt .bt-op input{position:absolute;opacity:0;inset:0}
-#bt .bt-op span{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;background:var(--b-panel2);border:2px solid var(--b-ink);cursor:pointer}
-#bt .bt-op input:checked+span{outline:2px solid var(--b-acc);outline-offset:-4px;box-shadow:0 0 10px color-mix(in srgb,var(--b-acc) 50%,transparent)}
-#bt .bt-op input:focus-visible+span{outline:2px solid var(--b-gilt)}
-#bt input:not([type]),#bt input[name],#bt select{width:100%;box-sizing:border-box;min-height:44px;padding:0 12px;margin:0 0 8px;background:var(--b-panel2);border:2px solid var(--b-ink)}
-#bt .bt-op input,#bt .bt-hito input{width:auto;min-height:0;margin:0}
-#bt .bt-cta{width:100%;min-height:44px;background:var(--b-acc);color:var(--b-ink);border:2px solid var(--b-ink);box-shadow:0 3px 0 var(--b-ink);cursor:pointer;
+:is(#bt,#td) legend,:is(#bt,#td) .bt-legend{display:block;font:13px var(--f-ui,'Rajdhani',system-ui);letter-spacing:.14em;text-transform:uppercase;color:var(--b-gilt);margin-bottom:8px;padding:0}
+:is(#bt,#td) fieldset{min-width:0}
+:is(#bt,#td) legend{float:left;width:100%}
+:is(#bt,#td) .bt-ops{clear:both}
+:is(#bt,#td) .bt-ops{display:flex;flex-wrap:wrap;gap:8px}
+:is(#bt,#td) .bt-nums{clear:both;display:grid;grid-template-columns:1fr 1fr;gap:0 8px}
+:is(#bt,#td) .bt-nums input{font-variant-numeric:tabular-nums}
+:is(#bt,#td) .bt-op{position:relative}
+:is(#bt,#td) .bt-op input{position:absolute;opacity:0;inset:0}
+:is(#bt,#td) .bt-op span{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;background:var(--b-panel2);border:2px solid var(--b-ink);cursor:pointer}
+:is(#bt,#td) .bt-op input:checked+span{outline:2px solid var(--b-acc);outline-offset:-4px;box-shadow:0 0 10px color-mix(in srgb,var(--b-acc) 50%,transparent)}
+:is(#bt,#td) .bt-op input:focus-visible+span{outline:2px solid var(--b-gilt)}
+:is(#bt,#td) input:not([type]),:is(#bt,#td) input[name],:is(#bt,#td) select{width:100%;box-sizing:border-box;min-height:44px;padding:0 12px;margin:0 0 8px;background:var(--b-panel2);border:2px solid var(--b-ink)}
+:is(#bt,#td) .bt-op input,:is(#bt,#td) .bt-hito input{width:auto;min-height:0;margin:0}
+:is(#bt,#td) .bt-cta{width:100%;min-height:44px;background:var(--b-acc);color:var(--b-ink);border:2px solid var(--b-ink);box-shadow:0 3px 0 var(--b-ink);cursor:pointer;
   font:13px var(--f-ui,'Rajdhani',system-ui);letter-spacing:.14em;text-transform:uppercase}
-#bt .bt-sub{color:var(--b-dust);font-size:13px}
-#bt .bt-warn{color:var(--b-acc)}
-#bt .bt-idea{margin-top:4px;font-size:13px}
-#bt .bt-plate{text-align:center;margin:16px 0 8px;font:13px var(--f-ui,'Rajdhani',system-ui);letter-spacing:.2em;text-transform:uppercase;color:var(--b-gilt)}
-#bt .bt-plate::before,#bt .bt-plate::after{content:"◆";margin:0 8px;font-size:8px;vertical-align:middle}
-#bt .bt-item{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
-#bt .bt-item>div:first-child{flex:1;min-width:0}
-#bt .bt-acts{display:flex;gap:4px;align-items:flex-start}
-#bt .bt-acts button,#bt .bt-mh button{min-height:44px;padding:0 10px;background:var(--b-panel2);border:2px solid var(--b-ink);cursor:pointer;font-variant-numeric:tabular-nums}
-#bt .bt-fin{width:100%}
-#bt .bt-turno b{display:block;font:28px/1.1 var(--f-display,'Jersey 15',system-ui);color:var(--b-acc)}
-#bt .bt-mh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
-#bt .bt-mh b{font-variant-numeric:tabular-nums;color:var(--b-acc)}
-#bt .bt-bar{position:relative;height:10px;background:var(--b-panel2);border:2px solid var(--b-ink);margin:4px 0}
-#bt .bt-bar i{position:absolute;inset:0 auto 0 0;background:var(--b-acc)}
-#bt .bt-bar s{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--b-gilt)}
-#bt .bt-meta.done,#bt .bt-hito.done{outline-color:var(--b-ok)}
-#bt .bt-hito{display:flex;gap:12px;align-items:center;min-height:44px;cursor:pointer}
-#bt .bt-hito.done>span{opacity:.6;text-decoration:line-through}
-#bt .bt-hito.late{outline-color:var(--b-acc)}
+:is(#bt,#td) .bt-sub{color:var(--b-dust);font-size:13px}
+:is(#bt,#td) .bt-warn{color:var(--b-acc)}
+:is(#bt,#td) .bt-idea{margin-top:4px;font-size:13px}
+:is(#bt,#td) .bt-plate{text-align:center;margin:16px 0 8px;font:13px var(--f-ui,'Rajdhani',system-ui);letter-spacing:.2em;text-transform:uppercase;color:var(--b-gilt)}
+:is(#bt,#td) .bt-plate::before,:is(#bt,#td) .bt-plate::after{content:"◆";margin:0 8px;font-size:8px;vertical-align:middle}
+:is(#bt,#td) .bt-item{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
+:is(#bt,#td) .bt-item>div:first-child{flex:1;min-width:0}
+:is(#bt,#td) .bt-acts{display:flex;gap:4px;align-items:flex-start}
+:is(#bt,#td) .bt-acts button,:is(#bt,#td) .bt-mh button{min-height:44px;padding:0 10px;background:var(--b-panel2);border:2px solid var(--b-ink);cursor:pointer;font-variant-numeric:tabular-nums}
+:is(#bt,#td) .bt-fin{width:100%}
+:is(#bt,#td) .bt-turno b{display:block;font:28px/1.1 var(--f-display,'Jersey 15',system-ui);color:var(--b-acc)}
+:is(#bt,#td) .bt-mh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+:is(#bt,#td) .bt-mh b{font-variant-numeric:tabular-nums;color:var(--b-acc)}
+:is(#bt,#td) .bt-bar{position:relative;height:10px;background:var(--b-panel2);border:2px solid var(--b-ink);margin:4px 0}
+:is(#bt,#td) .bt-bar i{position:absolute;inset:0 auto 0 0;background:var(--b-acc)}
+:is(#bt,#td) .bt-bar s{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--b-gilt)}
+:is(#bt,#td) .bt-meta.done,:is(#bt,#td) .bt-hito.done{outline-color:var(--b-ok)}
+:is(#bt,#td) .bt-hito{display:flex;gap:12px;align-items:center;min-height:44px;cursor:pointer}
+:is(#bt,#td) .bt-hito.done>span{opacity:.6;text-decoration:line-through}
+:is(#bt,#td) .bt-hito.late{outline-color:var(--b-acc)}
+#td,#tdFab{--b-night:var(--bg,#1d1d25);--b-panel:var(--panel,#201e2a);--b-panel2:var(--panel-2,#2a2737);--b-ink:var(--bg-deep,#15151b);
+  --b-gilt:var(--neon,#9d6bff);--b-text:var(--text,#f1eefa);--b-dust:var(--dust,#a7a2bb);--b-acc:var(--neon,#9d6bff);--b-ok:var(--neon-hi,#d3bcff)}
+#tdFab{position:fixed;left:16px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:935;width:60px;height:60px;padding:0;border:0;border-radius:50%;
+  background:var(--b-panel);color:var(--b-text);cursor:pointer;box-shadow:0 0 0 2px var(--b-ink),0 0 16px color-mix(in srgb,var(--b-acc) 45%,transparent)}
+#tdFab svg{position:absolute;inset:0;transform:rotate(-90deg)}
+#tdFab circle{fill:none;stroke-width:5}
+#tdFab .tdf-fondo{stroke:var(--b-panel2)}
+#tdFab .tdf-anillo{stroke:var(--b-acc);stroke-linecap:round;transition:stroke-dashoffset .4s ease-out}
+#tdFab b{position:relative;font:700 15px/1 var(--f-ui,'Rajdhani',system-ui);font-variant-numeric:tabular-nums;letter-spacing:.04em}
+#tdFab:focus-visible{outline:2px solid var(--b-gilt);outline-offset:3px}
+#tdFab.tdf-pulso{animation:tdPulso 1.8s ease-in-out infinite}
+@keyframes tdPulso{50%{box-shadow:0 0 0 2px var(--b-ink),0 0 0 9px color-mix(in srgb,var(--b-acc) 25%,transparent),0 0 22px color-mix(in srgb,var(--b-acc) 70%,transparent)}}
+#td{position:fixed;inset:0;z-index:930;overflow-y:auto;color:var(--b-text);background:radial-gradient(ellipse at bottom left,var(--b-panel2) 0%,var(--b-night) 75%);
+  font:15px/1.45 var(--f-body,'Inter',system-ui,sans-serif);transform-origin:46px calc(100% - 106px);animation:tdAbre .22s ease-out}
+@keyframes tdAbre{from{opacity:0;transform:scale(.25)}}
+#td.hidden,#tdFab.hidden{display:none}
+#td .td-wrap{max-width:480px;margin:0 auto;padding:16px 16px 168px;outline:none}
+#td .td-habs{display:flex;flex-wrap:wrap;gap:8px}
+#td .td-hab{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;background:var(--b-panel2);border:2px solid var(--b-ink);color:var(--b-dust);cursor:pointer}
+#td .td-hab.done{color:var(--b-text);outline:2px solid var(--b-acc);outline-offset:-4px}
+@media (prefers-reduced-motion:reduce){#tdFab.tdf-pulso,#td{animation:none}#tdFab .tdf-anillo{transition:none}}
 #btAviso{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:960;padding:8px 16px;background:var(--b-ink,#0b0913);color:var(--b-ok,#8fe3cf);opacity:0;transition:opacity .2s ease-out;pointer-events:none}
 #btAviso.on{opacity:1}
 @media (prefers-reduced-motion:reduce){#btAviso{transition:none}}
@@ -365,12 +488,29 @@ function montar() {
       <div class="bt-row" id="btTabs" role="group" aria-label="Secciones"></div>
       <div id="btBody"></div>
     </div></div>
+    <div id="td" class="hidden" role="dialog" aria-modal="true" aria-labelledby="tdTitle"><div class="td-wrap" tabindex="-1">
+      <div class="bt-top"><h2 id="tdTitle">Tu día</h2></div>
+      <div id="tdBody"></div>
+    </div></div>
+    <button id="tdFab" class="hidden" type="button" aria-controls="td" aria-expanded="false"></button>
     <div id="btAviso" role="status" aria-live="polite"></div>`);
   $("#btFab").onclick = abrir;
   $("#bt .bt-x").onclick = cerrar;
-  document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#bt").classList.contains("hidden")) cerrar(); });
+  $("#tdFab").onclick = () => { if (tdAbierto()) cerrarTd(); else { abrirTd(); refrescarTd(); } };
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Escape") return;
+    if (!$("#bt").classList.contains("hidden")) cerrar(); else cerrarTd();
+  });
   $("#bt").addEventListener("click", onClick);
   $("#bt").addEventListener("submit", onSubmit);
+  $("#td").addEventListener("click", onClickTd);
+  $("#td").addEventListener("submit", onSubmitTd);
+  // Sale sola al abrir la app (cuando index.html ya cargó tus hábitos) y al volver después de 10 min o de otro día.
+  addEventListener("level:listo", () => { if (uid && window.levelListo === uid) refrescarTd(true); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { ocultaDesde = Date.now(); return; }
+    if (uid && window.levelListo === uid && (Date.now() - ocultaDesde > 6e5 || td?.f !== fecha())) refrescarTd(true);
+  });
 }
 
 function arrancar(intentos = 0) {
@@ -379,9 +519,12 @@ function arrancar(intentos = 0) {
   db = getFirestore(app);
   montar();
   onAuthStateChanged(getAuth(app), u => {
-    uid = u?.uid || null; cache = {};
+    uid = u?.uid || null; cache = {}; td = null; tdVuelta++;
     $("#btFab").classList.toggle("hidden", !uid);
-    if (!uid) cerrar(); else importarReloj();
+    $("#tdFab").classList.toggle("hidden", !uid);
+    if (!uid) { cerrar(); cerrarTd(); return; }
+    importarReloj(); pintarFab();
+    if (window.levelListo === uid) refrescarTd(true); // index.html ya había cargado antes de que este módulo arrancara
   });
 }
 arrancar();
