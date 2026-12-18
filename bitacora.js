@@ -311,7 +311,9 @@ async function onSubmit(e) {
 // el mes en su último día y «Para mañana». Sale sola cada vez que abres la app mientras falte algún objetivo por marcar,
 // y el círculo de abajo a la izquierda la abre y la cierra cuando quieras.
 const refDia = f => doc(db, "users", uid, "dias", f);
-let td = null, tdVuelta = 0, ocultaDesde = 0;
+let td = null, tdVuelta = 0, ocultaDesde = 0, tdBorrar = null;
+// Si la ventana quedó abierta de un día a otro, nada se escribe con las fechas viejas: se recarga el día nuevo.
+const otroDia = () => { if (td.f === fecha()) return false; tdBorrar = null; aviso("Ya es otro día: aquí está tu día nuevo"); refrescarTd(); return true; };
 const tdAbierto = () => !$("#td").classList.contains("hidden");
 async function cargarDia() {
   const f = fecha(), m = manana(f), lee = async r => { const s = await getDoc(r); return s.exists() ? s.data() : {}; };
@@ -372,7 +374,7 @@ function pintarTd() {
     <h3 class="bt-plate">Para mañana</h3>
     <form id="tdMan" class="bt-panel bt-form"><span class="bt-legend">${corta(td.m)} · se suma a lo que planeemos en «buenas noches»</span>
       <input name="texto" placeholder="Ej. Llamar a Rubens" required maxlength="120"><button class="bt-cta" type="submit">Agregar</button></form>
-    ${yoM.map(x => `<div class="bt-panel bt-item"><div>${esc(x.texto)}</div><div class="bt-acts"><button type="button" data-quitar="${esc(x.texto)}">Quitar</button></div></div>`).join("")}
+    ${yoM.map(x => `<div class="bt-panel bt-item"><div>${esc(x.texto)}</div><div class="bt-acts"><button type="button" data-quitar="${esc(x.texto)}">${tdBorrar === x.texto ? "¿Seguro?" : "Quitar"}</button></div></div>`).join("")}
     <button class="bt-cta" type="button" data-cerrar style="margin-top:16px">Empezar el día</button>`;
   if (borrador) $("#tdMan input", el).value = borrador;
   if (k) (k === "texto" ? $("#tdMan input", el) : [...el.querySelectorAll(`[data-${k}]`)].find(e => e.dataset[k] === v))?.focus({ preventScroll: true });
@@ -395,7 +397,7 @@ async function onClickTd(e) {
     if (h) { window.togH(h.id); pintarTd(); }
     return;
   }
-  if (!td) return;
+  if (!td || otroDia()) return;
   const f = td.f, m = td.m;
   if (b.dataset.dobj) {
     // Por lista, área y texto: Claude puede repetir un texto en dos negocios.
@@ -405,12 +407,15 @@ async function onClickTd(e) {
   }
   if (b.dataset.quitar) {
     const texto = b.dataset.quitar, r = refDia(m);
+    if (tdBorrar !== texto) { tdBorrar = texto; return pintarTd(); } // primer toque: «¿Seguro?»; el segundo borra
+    tdBorrar = null;
     tdVuelta++;
     return enFila(() => cambiar("diaM", d => { d.yo = (d.yo || []).filter(x => x.texto !== texto); }, r));
   }
 }
 async function onSubmitTd(e) {
   e.preventDefault();
+  if (!td || otroDia()) return; // lo escrito se queda en el campo para el «mañana» nuevo
   const f = e.target, texto = (f.elements.texto?.value || "").trim(), r = refDia(td.m);
   if (!texto) return;
   tdVuelta++;
@@ -542,7 +547,8 @@ function arrancar(intentos = 0) {
   db = getFirestore(app);
   montar();
   onAuthStateChanged(getAuth(app), u => {
-    uid = u?.uid || null; cache = {}; td = null; tdVuelta++;
+    uid = u?.uid || null; cache = {}; td = null; tdVuelta++; tdBorrar = null;
+    $("#tdBody").innerHTML = ""; // lo de la cuenta anterior (incluido un borrador de «Para mañana») no pasa a la nueva
     $("#btFab").classList.toggle("hidden", !uid);
     $("#tdFab").classList.toggle("hidden", !uid);
     if (!uid) { cerrar(); cerrarTd(); return; }
