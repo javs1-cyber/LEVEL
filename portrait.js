@@ -88,7 +88,33 @@
   // ── Cuerpo completo (sección Cazador): img/body-t{0..9}.webp, 2:3, un escalón cada 10 niveles (Nv 90–100 → t9).
   //    Capas en HTML para que el CSS de la app las anime: aura · figura (respira) con brillo de ojos · plataforma de runas · brasas · objetos ──
   const bodyStage=lv=>Math.max(0,Math.min(9,Math.floor((lv|0)/10)));
-  const STAGES=['Harapos','Cuero','Hombreras','Cota de malla','Peto de acero','Capa del cazador','Armadura completa','Yelmo astado','Runas despiertas','Aura soberana'];
+  // Mejoras de tu personaje anime (cada etapa suma músculo y equipo; diseño en ~/personaje-3d/DISENO.md)
+  const STAGES=['Novato','Vendas','Hombrera de cuero','Cinturón de guerrero','Brazales de metal','Capa con capucha','Hombreras de acero','Capa larga','Runas','Aura soberana'];
+  // ── Tu personaje anime (desde el 17 dic 2026, en lugar del cazador pintado). Por etapa, animaciones 2D con fondo
+  //    transparente hechas con Gemini desde tu dibujo: img/yo-t{t}-reposo.webp (bucle) · yo-t{t}.webp (quieto, movimiento
+  //    reducido) · yo-t{t}-{jab|nivel|toque}.webp (una vez; empiezan y acaban en la misma guardia que el reposo).
+  //    YO[t] = cuánto dura cada una (ms). Una etapa sin animaciones usa la más cercana hacia abajo; sin ninguna, el cazador.
+  const YO={1:{jab:2467}}; // etapa 1 (vendas): faltan nivel (lagartijas) y toque (esquiva) — Gemini da 3 videos al día
+  const yoDe=t=>{for(let k=t;k>=0;k--)if(YO[k])return k;const ks=Object.keys(YO);return ks.length?+ks[0]:-1;};
+  const quieto=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const blobs={};
+  const pedir=u=>blobs[u]||(blobs[u]=fetch(u).then(r=>{if(!r.ok)throw r.status;return r.blob();}).catch(e=>{delete blobs[u];throw e;}));
+  // Un movimiento encima del reposo: se carga como blob para que cada vez empiece en su primer cuadro
+  // (una WebP animada con la misma URL seguiría donde iba), se muestra al estar decodificado y se quita al terminar.
+  async function mover(el,clip){
+    const k=+el.dataset.yo,ms=YO[k]&&YO[k][clip],caja=el.querySelector('.lpb-yo');
+    if(!ms||!caja||caja.dataset.ocupado)return;
+    caja.dataset.ocupado='1';let url;
+    try{
+      url=URL.createObjectURL(await pedir('img/yo-t'+k+'-'+clip+'.webp'));
+      const img=new Image();img.alt='';img.className='lpb-yo-mov';img.src=url;
+      await img.decode().catch(()=>{});
+      caja.appendChild(img);caja.classList.add('mov');
+      await new Promise(r=>setTimeout(r,ms));
+      caja.classList.remove('mov');img.remove();
+    }catch(e){/* sin red: se queda el reposo */}
+    finally{if(url)URL.revokeObjectURL(url);delete caja.dataset.ocupado;}
+  }
   // Ojos por escalón, en % de la caja de la figura (2:3): [x ojo izq., x ojo der., y]. Ajustar al repintar body-t*.webp.
   const EYES=[[46.6,53.0,12.4],[46.4,53.0,12.4],[46.3,52.8,12.3],[46.4,52.9,12.3],[46.5,52.8,12.4],
               [46.1,53.0,12.6],[46.3,52.8,12.5],[46.5,52.8,14.9],[46.5,52.9,14.9],[46.5,52.8,14.9]]; // medidos en img/body-t*.webp
@@ -104,7 +130,8 @@
   function body(o){
     o=o||{};
     const lv=o.lv|0,t=bodyStage(lv),C=rgb(o.color||DEF),cats=(o.cats||[]).filter(c=>ITEMS[c]),e=EYES[t]||EYES[0];
-    const id='lb'+(++uid),neon='rgb('+C.join(',')+')',hi=mix(C,[255,255,255],.45);
+    const id='lb'+(++uid),neon='rgb('+C.join(',')+')',hi=mix(C,[255,255,255],.45),yo=yoDe(t);
+    if(yo>=0&&!quieto())setTimeout(()=>['jab','nivel','toque'].forEach(c=>YO[yo][c]&&pedir('img/yo-t'+yo+'-'+c+'.webp').catch(()=>{})),3000);
     // figura teñida con el mismo filtro de croma del medallón. La pintura ya viene recortada (fondo transparente,
     // 1024×1536 desde los originales de ~/Descargas/body-t*.png), así que no lleva máscara y se ven los pies completos
     const fig='<svg class="lpb-svg" viewBox="0 0 200 300" aria-hidden="true" focusable="false"><defs>'+
@@ -118,12 +145,13 @@
       '<circle cx="100" cy="100" r="60" fill="'+neon+'" opacity=".18"/></svg>';
     // de atrás hacia adelante: aura · círculo de runas · onda de nivel · sombra de luz bajo los pies · figura · brasas.
     // .lpb-act es la capa de los gestos (act); .lpb-float y .lpb-fig siguen con la flotación y la respiración
-    let s='<div class="lpb" data-t="'+t+'" style="--aura:'+(.3+t*.06).toFixed(2)+'">'+
+    // tu personaje: sin tinte (es tu piel), sin ojos pintados y sin flotar; el reposo ya se mueve solo
+    const figura=yo>=0?'<div class="lpb-yo"><img class="lpb-yo-rep" src="img/yo-t'+yo+(quieto()?'':'-reposo')+'.webp" alt="" decoding="async"></div>':
+      fig+vid(t,id)+'<span class="lpb-eyes"><i style="left:'+e[0]+'%;top:'+e[2]+'%"></i><i style="left:'+e[1]+'%;top:'+e[2]+'%"></i></span>';
+    let s='<div class="lpb'+(yo>=0?' yo" data-yo="'+yo:'')+'" data-t="'+t+'" style="--aura:'+(.3+t*.06).toFixed(2)+'">'+
       '<span class="lpb-aura"></span>'+
       '<span class="lpb-plat">'+plat+'</span><span class="lpb-ring"></span><span class="lpb-shadow"></span>'+
-      '<div class="lpb-float"><div class="lpb-act"><div class="lpb-fig">'+fig+
-        vid(t,id)+
-        '<span class="lpb-eyes"><i style="left:'+e[0]+'%;top:'+e[2]+'%"></i><i style="left:'+e[1]+'%;top:'+e[2]+'%"></i></span></div></div></div>'+
+      '<div class="lpb-float"><div class="lpb-act"><div class="lpb-fig">'+figura+'</div></div></div>'+
       '<span class="lpb-embers">'+EMBERS.map(([x,d])=>'<i style="left:'+x+'%;animation-delay:'+d+'s"></i>').join('')+'</span>'+
       '<span class="lpb-burst">'+BURST.map(([x,y,d])=>'<i style="--bx:'+x+'px;--by:'+y+'px;animation-delay:'+d+'s"></i>').join('')+'</span>';
     // objetos de categoría (solo con arquetipo, como en el medallón): primario a la derecha, secundario arriba a la izquierda
@@ -138,11 +166,14 @@
   }
 
   // Gestos: act(contenedor, nombre) pone .act-<nombre> en el .lpb un rato; el CSS de la app hace el movimiento.
-  // poder · balanceo · agacharse (de vez en cuando o al tocarlo) · salto (hábito marcado) · nivel (subida de nivel)
-  const ACTS={poder:1700,balanceo:2500,agacharse:1400,salto:1600,nivel:2800}; // ms ≥ la animación más larga del gesto
+  // poder · balanceo · agacharse (de vez en cuando) · salto (hábito marcado) · nivel (subida de nivel) · toque (lo tocaste)
+  // Con tu personaje anime, el CSS ya no mueve la figura (solo aura y chispas): se reproduce su animación.
+  const ACTS={poder:1700,balanceo:2500,agacharse:1400,salto:1600,nivel:2800,toque:1400}; // ms ≥ la animación más larga del gesto
+  const CLIP={salto:'jab',nivel:'nivel',toque:'toque'};
   function act(root,name){
     const el=root&&root.querySelector('.lpb');
-    if(!el||!ACTS[name]||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    if(!el||!ACTS[name]||quieto())return;
+    if(el.classList.contains('yo'))mover(el,CLIP[name]||(Math.random()<.5?'jab':'')); // de vez en cuando, la mitad de las veces un jab
     Object.keys(ACTS).forEach(k=>el.classList.remove('act-'+k));
     void el.offsetWidth; // reinicia la animación si se repite el mismo gesto
     el.classList.add('act-'+name);

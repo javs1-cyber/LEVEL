@@ -1136,6 +1136,12 @@ body #btFab{bottom:calc(84px + env(safe-area-inset-bottom))}
   -webkit-mask-image:radial-gradient(58% 58% at 50% 45%,#000 80%,transparent 100%);mask-image:radial-gradient(58% 58% at 50% 45%,#000 80%,transparent 100%)}
 .lpb-vid.on{opacity:1}
 .lpb-vid video{position:absolute;top:0;left:7.8125%;width:84.375%;height:100%;object-fit:cover;display:block}
+/* Tu personaje anime (portrait.js, YO): animación 2D 9:16 dentro de la caja 2:3 de la figura, con los pies abajo.
+   El CSS ya no estira ni hace flotar la figura (eso era la «gelatina»); aura, plataforma y chispas siguen igual */
+.lpb.yo :is(.lpb-float,.lpb-act,.lpb-fig){animation:none!important}
+.lpb-yo{position:absolute;inset:0}
+.lpb-yo img{position:absolute;left:50%;bottom:-5%;height:120%;translate:-50% 0;pointer-events:none} /* pies sobre la sombra de la plataforma, figura ≈ 90 % del alto como el cazador */
+.lpb-yo.mov .lpb-yo-rep{visibility:hidden}
 </style>
 </head>
 <body>
@@ -1752,7 +1758,7 @@ function gesto(n){
 }
 (function quieto(){setTimeout(()=>{gesto(gestoPend?null:['poder','balanceo','agacharse'][Math.random()*3|0]);quieto();},9000+Math.random()*8000);})(); // si hay uno pendiente, lo reintenta
 document.addEventListener('visibilitychange',()=>{if(gestoPend&&document.visibilityState==='visible')setTimeout(()=>gesto(),300);}); // al volver de segundo plano
-document.getElementById('heroPortrait').addEventListener('click',()=>gesto(['poder','salto','balanceo'][Math.random()*3|0]));
+document.getElementById('heroPortrait').addEventListener('click',()=>gesto(document.querySelector('#heroPortrait .lpb.yo')?'toque':['poder','salto','balanceo'][Math.random()*3|0])); // tu personaje esquiva
 document.querySelectorAll('.sec').forEach(s=>[...s.children].forEach((c,i)=>c.style.setProperty('--i',i)));
 document.getElementById('navbar').addEventListener('click',e=>{
   const a=e.target.closest('.nv');if(!a)return;
