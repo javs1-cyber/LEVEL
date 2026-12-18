@@ -94,7 +94,7 @@
   //    transparente hechas con Gemini desde tu dibujo: img/yo-t{t}-reposo.webp (bucle) · yo-t{t}.webp (quieto, movimiento
   //    reducido) · yo-t{t}-{jab|nivel|toque}.webp (una vez; empiezan y acaban en la misma guardia que el reposo).
   //    YO[t] = cuánto dura cada una (ms). Una etapa sin animaciones usa la más cercana hacia abajo; sin ninguna, el cazador.
-  const YO={1:{jab:2467}}; // etapa 1 (vendas): faltan nivel (lagartijas) y toque (esquiva) — Gemini da 3 videos al día
+  const YO={1:{jab:6000}}; // etapa 1 (vendas, ojos rojos): reposo parado + aura; jab desde parado; falta nivel (lagartijas)
   const yoDe=t=>{for(let k=t;k>=0;k--)if(YO[k])return k;const ks=Object.keys(YO);return ks.length?+ks[0]:-1;};
   const quieto=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
   const blobs={};
@@ -146,7 +146,11 @@
     // de atrás hacia adelante: aura · círculo de runas · onda de nivel · sombra de luz bajo los pies · figura · brasas.
     // .lpb-act es la capa de los gestos (act); .lpb-float y .lpb-fig siguen con la flotación y la respiración
     // tu personaje: sin tinte (es tu piel), sin ojos pintados y sin flotar; el reposo ya se mueve solo
-    const figura=yo>=0?'<div class="lpb-yo"><img class="lpb-yo-rep" src="img/yo-t'+yo+(quieto()?'':'-reposo')+'.webp" alt="" decoding="async"></div>':
+    // aura estilo Solo Leveling: capa de fuego aparte detrás (img/yo-t{t}-aura.webp, del color del arquetipo) y un
+    // borde de luz pegado a la silueta con drop-shadow (--rim), que sigue cualquier animación
+    const figura=yo>=0?'<div class="lpb-yo" style="--rim:'+neon+'">'+
+      (quieto()?'':'<img class="lpb-yo-aura" src="img/yo-t'+yo+'-aura.webp" alt="" decoding="async" onerror="this.remove()">')+
+      '<img class="lpb-yo-rep" src="img/yo-t'+yo+(quieto()?'':'-reposo')+'.webp" alt="" decoding="async"></div>':
       fig+vid(t,id)+'<span class="lpb-eyes"><i style="left:'+e[0]+'%;top:'+e[2]+'%"></i><i style="left:'+e[1]+'%;top:'+e[2]+'%"></i></span>';
     let s='<div class="lpb'+(yo>=0?' yo" data-yo="'+yo:'')+'" data-t="'+t+'" style="--aura:'+(.3+t*.06).toFixed(2)+'">'+
       '<span class="lpb-aura"></span>'+
@@ -169,11 +173,22 @@
   // poder · balanceo · agacharse (de vez en cuando) · salto (hábito marcado) · nivel (subida de nivel) · toque (lo tocaste)
   // Con tu personaje anime, el CSS ya no mueve la figura (solo aura y chispas): se reproduce su animación.
   const ACTS={poder:1700,balanceo:2500,agacharse:1400,salto:1600,nivel:2800,toque:1400}; // ms ≥ la animación más larga del gesto
-  const CLIP={salto:'jab',nivel:'nivel',toque:'toque'};
+  // Tu personaje casi siempre está parado (reposo: respira y aprieta los puños). Los movimientos salen solo:
+  // al tocarlo (uno al azar), al subir de nivel (el de su etapa) y de vez en cuando (1 de cada 5 gestos sueltos).
+  // Marcar un hábito ya no lo pone a pelear: solo enciende el aura (lo hace el CSS con .act-salto).
+  const MOVS=k=>Object.keys(YO[k]||{}).filter(c=>YO[k][c]); // los que ya tienen animación
+  const alAzar=l=>l[Math.random()*l.length|0]||'';
+  function clipDe(el,name){
+    const l=MOVS(+el.dataset.yo);
+    if(name==='nivel')return YO[+el.dataset.yo].nivel?'nivel':alAzar(l); // sin su movimiento de nivel todavía: uno de los que tiene
+    if(name==='toque')return alAzar(l);
+    if(name==='salto')return '';
+    return Math.random()<.2?alAzar(l):'';
+  }
   function act(root,name){
     const el=root&&root.querySelector('.lpb');
     if(!el||!ACTS[name]||quieto())return;
-    if(el.classList.contains('yo'))mover(el,CLIP[name]||(Math.random()<.5?'jab':'')); // de vez en cuando, la mitad de las veces un jab
+    if(el.classList.contains('yo'))mover(el,clipDe(el,name));
     Object.keys(ACTS).forEach(k=>el.classList.remove('act-'+k));
     void el.offsetWidth; // reinicia la animación si se repite el mismo gesto
     el.classList.add('act-'+name);

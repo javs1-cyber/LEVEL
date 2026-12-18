@@ -1142,6 +1142,7 @@ body #btFab{bottom:calc(84px + env(safe-area-inset-bottom))}
 .lpb-yo{position:absolute;inset:0}
 .lpb-yo img{position:absolute;left:50%;bottom:-5%;height:120%;translate:-50% 0;pointer-events:none} /* pies sobre la sombra de la plataforma, figura ≈ 90 % del alto como el cazador */
 .lpb-yo.mov .lpb-yo-rep{visibility:hidden}
+.lpb-yo :is(.lpb-yo-rep,.lpb-yo-mov){filter:drop-shadow(0 0 1.5px var(--rim)) drop-shadow(0 0 8px color-mix(in srgb,var(--rim) 55%,transparent))} /* borde de luz del aura */
 </style>
 </head>
 <body>
