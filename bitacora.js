@@ -19,12 +19,15 @@ const PREGUNTAS = [
   { k: "freno", q: "¿Qué te frenó más?", ops: ["Nada", "Cansancio", "Celular / redes", "Un imprevisto", "No sabía qué hacer", "El ánimo"] },
 ];
 // Números del reloj Huawei: a mano o con el Atajo del iPhone (Salud → …/LEVEL/?pasos=8123&kcal=450). Enteros con tope.
+// meta = la del día (17 dic 2026, plan de 4 días de gym + box); nivel.py tiene la misma lista para «buenas noches».
 const RELOJ = [
-  { k: "pasos", t: "Pasos", max: 100000 },
-  { k: "kcal", t: "Calorías activas", max: 10000 },
-  { k: "ejercicio", t: "Min de ejercicio", max: 1440 },
-  { k: "movilidad", t: "Min de movilidad", max: 1440 },
+  { k: "pasos", t: "Pasos", max: 100000, meta: 8000 },
+  { k: "kcal", t: "Calorías activas", max: 10000, meta: 600 },
+  { k: "ejercicio", t: "Min de ejercicio", max: 1440, meta: 60 },
+  { k: "movilidad", t: "Min de movilidad", max: 1440, meta: 10 },
 ];
+const miles = n => n.toLocaleString("es-MX");
+const cumple = (c, r) => (entero(c?.[r.k], r.max) ?? -1) >= r.meta;
 // El Atajo puede mandar «452.6» o «8,123»: se quitan comas de miles y se redondea.
 const entero = (v, max) => { const s = String(v ?? "").trim().replace(/,(?=\d{3}(\D|$))/g, ""), n = Math.round(Number(s)); return s && Number.isFinite(n) && n >= 0 && n <= max ? Math.abs(n) : null; };
 const ROT = [
@@ -70,7 +73,7 @@ async function vistaHoy(el) {
         return `<label class="bt-op"><input type="${p.multi ? "checkbox" : "radio"}" name="${p.k}" value="${p.num ? i + 1 : esc(o)}"${on ? " checked" : ""}><span>${esc(o)}</span></label>`;
       }).join("")}</div></fieldset>`).join("")}
       <fieldset class="bt-panel"><legend>Del reloj</legend><div class="bt-nums">${RELOJ.map(r =>
-        `<label><span class="bt-sub">${r.t}</span><input type="number" inputmode="numeric" min="0" max="${r.max}" step="1" name="${r.k}" value="${entero(c[r.k], r.max) ?? ""}"></label>`).join("")}</div></fieldset>
+        `<label><span class="bt-sub">${r.t} · meta ${miles(r.meta)}${cumple(c, r) ? " ✓" : ""}</span><input type="number" inputmode="numeric" min="0" max="${r.max}" step="1" name="${r.k}" value="${entero(c[r.k], r.max) ?? ""}"></label>`).join("")}</div></fieldset>
       <label class="bt-panel bt-field"><span class="bt-legend">Lo mejor del día (opcional)</span><input name="mejor" maxlength="200" value="${esc(c.mejor)}"></label>
       <button class="bt-cta" type="submit">Guardar mi día</button>
     </form>`;
@@ -312,8 +315,8 @@ let td = null, tdVuelta = 0, ocultaDesde = 0;
 const tdAbierto = () => !$("#td").classList.contains("hidden");
 async function cargarDia() {
   const f = fecha(), m = manana(f), lee = async r => { const s = await getDoc(r); return s.exists() ? s.data() : {}; };
-  const [dia, diaM, obj] = await Promise.all([lee(refDia(f)), lee(refDia(m)), lee(ref("objetivos"))]);
-  return { f, m, dia, diaM, ...tuDia(f, dia, obj) };
+  const [dia, diaM, obj, reloj] = await Promise.all([lee(refDia(f)), lee(refDia(m)), lee(ref("objetivos")), lee(doc(db, "users", uid, "checkins", f))]);
+  return { f, m, dia, diaM, reloj, ...tuDia(f, dia, obj) };
 }
 async function refrescarTd(abrirSiFalta = false) {
   const yo = ++tdVuelta, u = uid;
@@ -361,6 +364,11 @@ function pintarTd() {
     <h3 class="bt-plate">Hábitos · ${hab ? `${hab.filter(h => h.done).length}/${hab.length}` : "…"}</h3>
     ${hab ? `<div class="td-habs">${hab.map((h, i) => `<button type="button" class="td-hab${h.done ? " done" : ""}" data-habito="${i}" aria-pressed="${h.done}">
       <span aria-hidden="true">${esc(h.emoji || "•")}</span>${esc(h.name)}</button>`).join("")}</div>` : `<p class="bt-sub">Cargando tus hábitos…</p>`}
+    <h3 class="bt-plate">Reloj · ${RELOJ.filter(r => cumple(td.reloj, r)).length}/${RELOJ.length} metas</h3>
+    <div class="bt-panel">${RELOJ.map(r => { const n = entero(td.reloj[r.k], r.max);
+      return `<div class="bt-mh" style="margin:0"><span>${r.t}</span><b>${n === null ? "—" : miles(n)} / ${miles(r.meta)}${cumple(td.reloj, r) ? " ✓" : ""}</b></div>
+        <div class="bt-bar" style="margin:0 0 8px"><i style="width:${Math.min(1, (n ?? 0) / r.meta) * 100}%"></i></div>`; }).join("")}
+      <span class="bt-sub">Se llena con el Atajo del iPhone o en Bitácora → Hoy.</span></div>
     <h3 class="bt-plate">Para mañana</h3>
     <form id="tdMan" class="bt-panel bt-form"><span class="bt-legend">${corta(td.m)} · se suma a lo que planeemos en «buenas noches»</span>
       <input name="texto" placeholder="Ej. Llamar a Rubens" required maxlength="120"><button class="bt-cta" type="submit">Agregar</button></form>
