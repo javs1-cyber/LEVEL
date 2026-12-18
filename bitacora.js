@@ -10,12 +10,12 @@ import { getFirestore, doc, getDoc, setDoc, runTransaction, deleteField } from "
 import { manana, vigente as vigenteEn, tuDia, conectar } from "./dia.js"; // «Tu día»: users/{uid}/dias/{AAAA-MM-DD}
 
 // num: se guarda el número de la opción (1 = la primera), para ver tendencias. multi: lista de textos.
+// Sin lo que ya dice la app (18 dic): el sueño es el hábito «Dormir 8 horas» y los negocios, los objetivos que palomeas en
+// «Tu día». Los check-ins viejos conservan sueno/negocios; ya no se preguntan.
 const PREGUNTAS = [
   { k: "animo", q: "¿Cómo te sentiste hoy?", num: 1, ops: ["😞 Mal", "😕 Regular", "🙂 Bien", "😄 Muy bien", "🔥 Imparable"] },
   { k: "energia", q: "¿Cuánta energía tuviste?", num: 1, ops: ["Agotado", "Baja", "Normal", "Alta", "A tope"] },
-  { k: "sueno", q: "¿Cómo dormiste anoche?", num: 1, ops: ["Mal (menos de 6 h)", "Regular (6–7 h)", "Bien (7–8 h)", "Muy bien (8 h o más)"] },
   { k: "enfoque", q: "¿Cuánto tiempo estuviste enfocado?", num: 1, ops: ["Casi nada", "A ratos", "La mitad del día", "Casi todo el día"] },
-  { k: "negocios", q: "¿En cuáles negocios avanzaste?", multi: 1, ops: ["Seprosoc", "Polanco", "Abi y Pipo", "Tremble"] },
   { k: "freno", q: "¿Qué te frenó más?", ops: ["Nada", "Cansancio", "Celular / redes", "Un imprevisto", "No sabía qué hacer", "El ánimo"] },
 ];
 // Números del reloj Huawei: a mano o con el Atajo del iPhone (Salud → …/LEVEL/?pasos=8123&kcal=450). Enteros con tope.
@@ -35,7 +35,7 @@ const ROT = [
   { r: "B", area: "Creadores", pod: "The Colin and Samir Show" },
   { r: "C", area: "IA", pod: "The AI Daily Brief" },
 ];
-const TABS = [["hoy", "Hoy"], ["objetivos", "Objetivos"], ["libros", "Libros"], ["podcasts", "Podcasts"], ["roadmap", "Roadmap"]];
+const TABS = [["hoy", "Check-in"], ["libros", "Libros"], ["podcasts", "Podcasts"], ["roadmap", "Roadmap"]]; // la semana y el mes viven en «Tu día»
 
 let db, uid = null, tab = "hoy", dia = 0, cache = {}, borrar = null, vuelta = 0, filaObj = Promise.resolve(), pendientes = 0;
 const $ = (s, r = document) => r.querySelector(s);
@@ -166,23 +166,6 @@ async function vistaPodcasts(el) {
 // ── Objetivos ──
 // users/{uid}/bitacora/objetivos: un campo por periodo («sem-AAAA-MM-DD» o «mes-AAAA-MM») = {id, tipo, desde, hasta, reto?, items: [{area, texto, done}]}.
 // Un campo por periodo para que Claude cargue semanas futuras sin pisar las casillas de la actual. La vista elige el periodo de hoy.
-const vigente = (o, tipo) => vigenteEn(o, tipo, fecha());
-function periodo(p, titulo) {
-  if (!p) return "";
-  const items = p.items || [], n = items.filter(x => x.done).length;
-  return `<h3 class="bt-plate">${titulo} · ${n}/${items.length}</h3>
-    <div class="bt-panel"><span class="bt-sub">${corta(p.desde)} → ${corta(p.hasta)}</span><div class="bt-bar"><i style="width:${n / (items.length || 1) * 100}%"></i></div>
-      ${p.reto ? `<span class="bt-legend" style="margin:8px 0 0">Reto del mes</span><b>${esc(p.reto)}</b>` : ""}</div>
-    ${items.map(x => `<label class="bt-panel bt-hito${x.done ? " done" : ""}">
-      <input type="checkbox" data-obj="${esc(p.id + "|" + x.area + "|" + x.texto)}"${x.done ? " checked" : ""}>
-      <span><span class="bt-sub">${esc(x.area)}</span> ${esc(x.texto)}</span></label>`).join("")}`;
-}
-async function vistaObjetivos(el) {
-  const o = await leer("objetivos"), sem = vigente(o, "semana"), mes = vigente(o, "mes");
-  el.innerHTML = sem || mes ? periodo(sem, "Esta semana") + periodo(mes, "Este mes")
-    : `<p class="bt-sub">Todavía no hay objetivos para estas fechas. Claude los carga en la revisión del domingo.</p>`;
-}
-
 // ── Roadmap ──
 async function vistaRoadmap(el) {
   const [r, lib, pod] = await Promise.all([leer("roadmap"), leer("libros"), leer("podcasts")]);
@@ -211,7 +194,7 @@ async function vistaRoadmap(el) {
 }
 
 // ── Pantalla ──
-const VISTAS = { hoy: vistaHoy, objetivos: vistaObjetivos, libros: vistaLibros, podcasts: vistaPodcasts, roadmap: vistaRoadmap };
+const VISTAS = { hoy: vistaHoy, libros: vistaLibros, podcasts: vistaPodcasts, roadmap: vistaRoadmap };
 async function pintar() {
   $("#btTabs").innerHTML = TABS.map(([k, t]) => `<button class="bt-chip${tab === k ? " on" : ""}" data-tab="${k}" aria-pressed="${tab === k}">${t}</button>`).join("");
   // Se arma fuera de pantalla y solo se pone si nadie pidió otra vista mientras cargaba (otra pestaña, Hoy/Ayer):
@@ -229,23 +212,21 @@ const abrir = () => { $("#bt").classList.remove("hidden"); document.body.style.o
 const cerrar = () => { $("#bt").classList.add("hidden"); if (!tdAbierto()) document.body.style.overflow = ""; };
 
 // Los guardados de casillas van en fila, en el orden de los clics: así siempre gana el último, aunque la conexión sea lenta.
-// Cuando ya no queda nada en fila se repinta con lo guardado (si falló, la casilla regresa): la Bitácora si sigue en
-// Objetivos, y «Tu día» (o solo su círculo, si está cerrada). Devuelve si ESTE guardado salió bien.
+// Cuando ya no queda nada en fila se repinta «Tu día» con lo guardado (si falló, la casilla regresa), o solo su círculo
+// si está cerrada. Devuelve si ESTE guardado salió bien.
 async function enFila(fn) {
   pendientes++;
   let ok = true;
   await (filaObj = filaObj.then(async () => { try { await fn(); } catch (err) { ok = false; console.error("Bitácora", err); aviso("No se pudo guardar"); } }));
   if (!--pendientes) {
-    if (tab === "objetivos") pintar();
     if (uid) refrescarTd();
   }
   return ok;
 }
 function marcarObjetivo(b) {
   // Se busca por área y texto, no por posición: Claude puede reescribir la lista mientras la pestaña está abierta.
-  // La referencia se fija al hacer clic (es de esta cuenta), y el clic cancela cualquier repintado que siga cargando.
+  // La referencia se fija al hacer clic (es de esta cuenta), y el clic cancela cualquier repintado de «Tu día» que siga cargando.
   const [pid, area, ...t] = b.dataset.obj.split("|"), texto = t.join("|"), done = b.checked, r = ref("objetivos");
-  if (tab === "objetivos") vuelta++; // si ya eligió otra pestaña que sigue cargando, esa carga no se cancela
   tdVuelta++;
   return enFila(async () => {
     let hallado = false;
@@ -255,8 +236,7 @@ function marcarObjetivo(b) {
 }
 
 async function onClick(e) {
-  const b = e.target.closest("button, input[data-hito], input[data-obj]"); if (!b) return;
-  if (b.dataset.obj) return marcarObjetivo(b);
+  const b = e.target.closest("button, input[data-hito]"); if (!b) return;
   if (b.dataset.tab) { tab = b.dataset.tab; borrar = null; return pintar(); }
   if (b.dataset.dia) { dia = Number(b.dataset.dia); return pintar(); }
   if (b.dataset.libro) {
@@ -348,8 +328,9 @@ function pintarFab() {
     <circle cx="30" cy="30" r="25" class="tdf-anillo" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - p)}"/></svg>
     <b>${abierto ? "✕" : t.total ? `${t.hechos}/${t.total}` : "Hoy"}</b>`;
 }
-const casilla = (data, x, etiqueta) => `<label class="bt-panel bt-hito${x.done ? " done" : ""}">
-  <input type="checkbox" ${data}${x.done ? " checked" : ""}><span>${etiqueta ? `<span class="bt-sub">${esc(etiqueta)}</span> ` : ""}${esc(x.texto)}</span></label>`;
+// nota = a qué se conecta (la semana de un objetivo de hoy, el mes de uno de la semana): no se tacha al marcarlo.
+const casilla = (data, x, etiqueta, nota) => `<label class="bt-panel bt-hito${x.done ? " done" : ""}">
+  <input type="checkbox" ${data}${x.done ? " checked" : ""}><span>${etiqueta ? `<span class="bt-sub">${esc(etiqueta)}</span> ` : ""}${esc(x.texto)}${nota ? `<span class="bt-sub td-nota">${esc(nota)}</span>` : ""}</span></label>`;
 function pintarTd() {
   pintarFab();
   if (!tdAbierto()) return;
@@ -359,10 +340,16 @@ function pintarTd() {
   const conMarca = (k, x) => k in tdMarcas ? { ...x, done: tdMarcas[k] } : x;
   const items = td.items.map(x => conMarca("d" + x.lista + "|" + (x.area || "") + "|" + x.texto, x)), hechos = items.filter(x => x.done).length;
   const per = p => p && { ...p, items: (p.items || []).map(x => conMarca("o" + p.id + "|" + x.area + "|" + x.texto, x)) };
-  const semana = per(td.semana), { grupos, sueltos } = conectar(items, semana, td.mesV);
+  const semana = per(td.semana), mesP = per(td.mesV), { grupos, sueltos } = conectar(items, semana, mesP);
   const semN = semana?.items?.length || 0, semH = semana ? semana.items.filter(x => x.done).length : 0;
-  const deHoy = x => casilla(`data-dobj="${esc(x.lista + "|" + (x.area || "") + "|" + x.texto)}"`, x, x.lista === "yo" ? "Tuyo · hoy" : "Hoy");
-  const deSem = x => casilla(`data-obj="${esc(semana.id + "|" + x.area + "|" + x.texto)}"`, x, "Semana");
+  // Dos apartados: HOY (cada uno dice a qué objetivo de la semana ayuda) y SEMANA (cada uno dice su objetivo del mes).
+  // El mes es contexto (el plan de vida); su último día sale su propio apartado para marcarlo.
+  const dobj = x => `data-dobj="${esc(x.lista + "|" + (x.area || "") + "|" + x.texto)}"`, oobj = (p, x) => `data-obj="${esc(p.id + "|" + x.area + "|" + x.texto)}"`;
+  const textos = l => l.map(x => x.texto).join(" · "), grupoDe = x => grupos.find(g => g.sem.includes(x) || g.hoy.includes(x));
+  const deHoy = x => { const g = grupoDe(x), et = x.lista === "yo" ? "Tuyo" + (x.area ? " · " + x.area : "") : x.area;
+    return casilla(dobj(x), x, et, !g ? "" : g.sem.length ? "↳ Semana: " + textos(g.sem) : "↳ Mes: " + textos(g.mes)); };
+  const hoyL = [...grupos.flatMap(g => g.hoy), ...sueltos], soloMes = grupos.filter(g => !g.sem.length && g.mes.length);
+  const mesN = mesP?.items?.length || 0, mesH = mesP ? mesP.items.filter(x => x.done).length : 0;
   const areasM = [...new Set((td.semM?.items || []).map(x => x.area))];
   // Se repinta entera: se guardan lo que llevaba escrito para mañana (texto y área) y el foco (VoiceOver / teclado), y se reponen después.
   const borrador = $("#tdMan input", el)?.value || "", areaB = $("#tdMan select", el)?.value || "";
@@ -372,13 +359,15 @@ function pintarTd() {
     <p class="bt-sub" style="margin:-4px 0 12px">${corta(td.f)}</p>
     ${td.dia.principal ? `<div class="bt-panel"><span class="bt-legend">🎯 Lo principal</span><b>${esc(td.dia.principal)}</b>
       ${td.dia.primera ? `<div class="bt-sub">Primera acción: ${esc(td.dia.primera)}</div>` : ""}</div>` : ""}
-    <h3 class="bt-plate">Hoy · ${hechos}/${td.total}${semana ? ` <span class="bt-sub">· semana ${semH}/${semN}</span>` : ""}</h3>
-    ${td.total ? "" : `<p class="bt-sub">Hoy todavía no hay objetivos. Los planeamos en «buenas noches» o aquí con Claude, y abajo puedes agregar los tuyos para mañana.</p>`}
-    ${grupos.map(g => `<div class="td-grupo"><div class="td-area"><span class="bt-legend">${esc(g.area)}</span>
-        ${g.mes ? `<span class="bt-sub">Mes: ${esc(g.mes.texto)}</span>` : ""}</div>
-      ${g.sem.map(deSem).join("")}<div class="td-hoy">${g.hoy.map(deHoy).join("")}</div></div>`).join("")}
-    ${sueltos.length ? `<h3 class="bt-plate">Otros de hoy</h3>${sueltos.map(x => casilla(`data-dobj="${esc(x.lista + "|" + (x.area || "") + "|" + x.texto)}"`, x, x.lista === "yo" ? "Tuyo" : x.area)).join("")}` : ""}
-    ${td.mes ? periodo(per(td.mes), "Tu mes") : ""}
+    <h3 class="bt-plate">Hoy · ${hechos}/${td.total}</h3>
+    ${hoyL.map(deHoy).join("") || `<p class="bt-sub">Hoy todavía no hay objetivos. Los planeamos en «buenas noches» o aquí con Claude, y abajo puedes agregar los tuyos para mañana.</p>`}
+    <h3 class="bt-plate">Semana · ${semH}/${semN}</h3>
+    ${semana ? `<p class="bt-sub" style="margin:-4px 0 8px">${corta(semana.desde)} → ${corta(semana.hasta)}</p>
+      ${semana.items.map(x => { const g = grupoDe(x); return casilla(oobj(semana, x), x, x.area, !td.mes && g.mes.length ? "Mes: " + textos(g.mes) : ""); }).join("")}`
+      : `<p class="bt-sub">No hay objetivos de esta semana. Los cargamos en la revisión del domingo.</p>`}
+    ${!td.mes && soloMes.length ? `<div class="bt-panel"><span class="bt-legend">Del mes, sin objetivo esta semana</span>
+      ${soloMes.map(g => `<div class="bt-sub"><b>${esc(g.area)}</b> · ${esc(textos(g.mes))}</div>`).join("")}</div>` : ""}
+    ${td.mes ? `<h3 class="bt-plate">Mes · ${mesH}/${mesN}</h3>${mesP.items.map(x => casilla(oobj(mesP, x), x, x.area)).join("")}` : ""}
     <h3 class="bt-plate">Para mañana</h3>
     <form id="tdMan" class="bt-panel bt-form"><span class="bt-legend">${corta(td.m)} · se suma a lo que planeemos en «buenas noches»</span>
       <input name="texto" placeholder="Ej. Llamar a Rubens" required maxlength="120">
@@ -458,8 +447,10 @@ function montar() {
 #bt{position:fixed;inset:0;z-index:950;overflow-y:auto;color:var(--b-text);background:radial-gradient(ellipse at center,var(--b-panel2) 0%,var(--b-night) 70%);
   font:15px/1.45 var(--f-body,'Inter',system-ui,sans-serif)}
 #bt.hidden,#btFab.hidden,#bt .hidden{display:none}
-:is(#bt,#td) .bt-wrap{max-width:480px;margin:0 auto;padding:16px 16px 96px}
-:is(#bt,#td) .bt-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+:is(#bt,#td) .bt-wrap{max-width:480px;margin:0 auto;padding:0 16px 96px}
+:is(#bt,#td) .bt-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 -16px 12px;
+  position:sticky;top:0;z-index:2;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:var(--b-night);border-bottom:1px solid var(--b-ink)}
+/* app de pantalla completa (viewport-fit=cover): el título y la ✕ bajan de la barra del iPhone y se quedan arriba al hacer scroll */
 :is(#bt,#td) h2{margin:0;font:28px/1 var(--f-display,'Jersey 15',system-ui);color:var(--b-acc)}
 :is(#bt,#td) button,:is(#bt,#td) input,:is(#bt,#td) select{font:inherit;color:inherit}
 :is(#bt,#td) :focus-visible{outline:2px solid var(--b-gilt);outline-offset:2px}
@@ -522,12 +513,8 @@ function montar() {
   font:15px/1.45 var(--f-body,'Inter',system-ui,sans-serif);transform-origin:46px calc(100% - 106px);animation:tdAbre .22s ease-out}
 @keyframes tdAbre{from{opacity:0;transform:scale(.25)}}
 #td.hidden,#tdFab.hidden{display:none}
-#td .td-wrap{max-width:480px;margin:0 auto;padding:16px 16px 168px;outline:none}
-#td .td-grupo{margin:0 0 14px}
-#td .td-area{display:flex;flex-direction:column;gap:2px;margin:0 0 6px}
-#td .td-area .bt-legend{margin:0}
-#td .td-hoy{margin-left:18px;padding-left:10px;border-left:2px solid var(--b-acc)}
-#td .td-hoy:empty{display:none}
+#td .td-wrap{max-width:480px;margin:0 auto;padding:0 16px 168px;outline:none}
+#td .td-nota{display:inline-block;width:100%;margin-top:2px} /* inline-block: el tachado del objetivo hecho no le llega */
 @media (prefers-reduced-motion:reduce){#tdFab.tdf-pulso,#td{animation:none}#tdFab .tdf-anillo{transition:none}}
 #btAviso{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:960;padding:8px 16px;background:var(--b-ink,#0b0913);color:var(--b-ok,#8fe3cf);opacity:0;transition:opacity .2s ease-out;pointer-events:none}
 #btAviso.on{opacity:1}

@@ -19,20 +19,16 @@ export function tuDia(f, dia, objetivos) {
   return { items, semana, mesV, sem, mes, faltan, hechos: items.filter(x => x.done).length, total: items.length };
 }
 
-// Cómo se conectan: cada objetivo de hoy cuelga del de la semana con su misma área, y ese del objetivo del mes (el plan
-// de vida). Un área sin objetivo de la semana pero con uno del mes también hace grupo; sin área o sin pareja = suelto.
-// Primero las áreas que tienen algo para hoy, luego el resto en el orden de la semana.
+// Cómo se conectan: cada objetivo de hoy cuelga del de la semana con su misma área, y ese de los del mes (el plan de
+// vida). Un área que solo tiene objetivo del mes también sale (así no hace falta otra pantalla). Hoy sin pareja = suelto.
+// Primero las áreas que tienen algo para hoy, luego el resto en el orden de la semana y del mes.
 const llave = a => (a || "").trim().toLowerCase();
 export function conectar(items, semana, mes) {
-  const ms = mes?.items || [], delMes = a => ms.find(m => llave(m.area) === llave(a)) || null;
-  const grupos = [];
-  for (const s of semana?.items || []) if (!grupos.some(g => llave(g.area) === llave(s.area))) grupos.push({ area: s.area, sem: [], mes: delMes(s.area), hoy: [] });
-  for (const s of semana?.items || []) grupos.find(g => llave(g.area) === llave(s.area)).sem.push(s);
+  const grupos = [], de = a => grupos.find(g => llave(g.area) === llave(a));
+  const grupo = a => de(a) || (grupos.push({ area: a, sem: [], mes: [], hoy: [] }), grupos.at(-1));
+  for (const s of semana?.items || []) grupo(s.area).sem.push(s);
+  for (const m of mes?.items || []) grupo(m.area).mes.push(m);
   const sueltos = [];
-  for (const x of items) {
-    let g = x.area && grupos.find(g => llave(g.area) === llave(x.area));
-    if (!g && x.area && delMes(x.area)) grupos.push(g = { area: x.area, sem: [], mes: delMes(x.area), hoy: [] });
-    if (g) g.hoy.push(x); else sueltos.push(x);
-  }
+  for (const x of items) (x.area && de(x.area) ? de(x.area).hoy : sueltos).push(x);
   return { grupos: [...grupos.filter(g => g.hoy.length), ...grupos.filter(g => !g.hoy.length)], sueltos };
 }
