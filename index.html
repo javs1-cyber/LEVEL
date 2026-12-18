@@ -1622,7 +1622,11 @@ async function loadFromFirebase(uid){
   }
 }
 
+// Para «Tu día» (bitacora.js): qué hábitos marcaste cada día (habitLog, últimos 90), para medir objetivos de la semana y
+// del mes como «Meditar 7 de 7». scheduleSave avisa con 'level:habitos' para que se recuente.
+window.habitosPorDia=()=>({...(S.habitLog||{})});
 function scheduleSave(){
+  dispatchEvent(new Event('level:habitos'));
   setSyncDot('syncing');
   clearTimeout(saveTimer);
   saveTimer=setTimeout(()=>saveToFirebase(),1500);

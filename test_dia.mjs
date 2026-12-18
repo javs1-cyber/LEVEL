@@ -1,6 +1,6 @@
 // Prueba de la lógica de «Tu día» (dia.js): node test_dia.mjs
 import assert from "node:assert/strict";
-import { tuDia, conectar, esDomingo, finDeMes, manana } from "./dia.js";
+import { tuDia, conectar, medir, avanceTxt, esDomingo, finDeMes, manana } from "./dia.js";
 
 const obj = {
   "sem-2026-12-14": { id: "sem-2026-12-14", tipo: "semana", desde: "2026-12-14", hasta: "2026-12-20", items: [{ area: "Polanco", texto: "3 altas", done: false }, { area: "Físico", texto: "handstand", done: true }] },
@@ -50,5 +50,27 @@ assert.deepEqual(c.grupos.map(g => [g.area, g.sem.length, g.mes.length, g.hoy.le
   [["Polanco", 2, 1, 1], ["Libro", 0, 2, 1], ["Seprosoc", 1, 0, 0], ["Físico", 1, 0, 0], ["Voz", 0, 1, 0]]);
 assert.deepEqual(c.sueltos.map(x => x.texto), ["llamar a Rubens", "x"]);
 assert.deepEqual(conectar([], null, null), { grupos: [], sueltos: [] });
+
+// Medidas: hábitos por días (cualquiera de la lista cuenta 1 por día) y objetivos del día con clave, solo en el periodo.
+const P = { desde: "2026-12-14", hasta: "2026-12-20" };
+const hab = { "2026-12-13": ["Meditar"], "2026-12-14": ["Meditar", "Entrenamiento"], "2026-12-15": ["meditar "], "2026-12-16": [],
+  "2026-12-17": ["Flashcards Mandarin", "Pagina Caracter"] };
+const med = { area: "Mente", texto: "Meditar 7 de 7", medidas: [{ habitos: ["Meditar"], meta: 7 }] };
+let a = medir(med, P, hab, {});
+assert.deepEqual([a.ms[0].n, a.listo, avanceTxt(a)], [2, false, "Meditar 2/7"]); // el 13 es de la semana pasada
+a = medir({ ...med, medidas: [{ habitos: ["Meditar"], meta: 2 }] }, P, hab, {});
+assert.equal(a.listo, true);
+a = medir({ area: "学习", texto: "7 de 7", medidas: [{ habitos: ["Flashcards Mandarin", "Pagina Caracter"], meta: 7, nombre: "chino" }] }, P, hab, {});
+assert.equal(avanceTxt(a), "chino 1/7"); // dos hábitos de chino el mismo día = 1 día
+a = medir(med, P, null, {}); // index.html aún no carga los hábitos
+assert.deepEqual([a.ms[0].n, a.listo, avanceTxt(a)], [null, false, "Meditar …/7"]);
+const dias3 = { "2026-12-15": [{ area: "Tremble", texto: "Nivel 5", clave: "nivel", done: true }, { area: "Tremble", texto: "Nivel 6", clave: "nivel", done: false }],
+  "2026-12-18": [{ area: "tremble", texto: "Nivel 6", clave: "nivel", done: true }, { area: "Polanco", texto: "x", clave: "nivel", done: true }],
+  "2026-12-22": [{ area: "Tremble", texto: "Nivel 7", clave: "nivel", done: true }] };
+a = medir({ area: "Tremble", texto: "4 niveles", medidas: [{ clave: "nivel", meta: 2 }] }, P, hab, dias3);
+assert.deepEqual([a.ms[0].n, a.listo], [2, true]); // otra área y otra semana no cuentan
+a = medir({ area: "Tremble", texto: "4 niveles", manual: true, medidas: [{ clave: "nivel", meta: 2 }] }, P, hab, dias3);
+assert.equal(a.listo, false); // manual: solo enseña el avance
+assert.equal(medir({ area: "X", texto: "sin medidas" }, P, hab, dias3), null);
 
 console.log("test_dia OK");

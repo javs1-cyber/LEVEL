@@ -6,8 +6,8 @@
 // Claude lee y escribe lo mismo con ~/.claude/skills/buenos-dias/nivel.py (mismas llaves que PREGUNTAS).
 import { getApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, runTransaction, deleteField } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
-import { manana, vigente as vigenteEn, tuDia, conectar } from "./dia.js"; // «Tu día»: users/{uid}/dias/{AAAA-MM-DD}
+import { getFirestore, doc, getDoc, setDoc, runTransaction, deleteField, collection, query, where, getDocs, documentId } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { manana, fechaDe, vigente as vigenteEn, tuDia, conectar, medir, avanceTxt } from "./dia.js"; // «Tu día»: users/{uid}/dias/{AAAA-MM-DD}
 
 // num: se guarda el número de la opción (1 = la primera), para ver tendencias. multi: lista de textos.
 // Sin lo que ya dice la app (18 dic): el sueño es el hábito «Dormir 8 horas» y los negocios, los objetivos que palomeas en
@@ -303,7 +303,49 @@ const tdAbierto = () => !$("#td").classList.contains("hidden");
 async function cargarDia() {
   const f = fecha(), m = manana(f), lee = async r => { const s = await getDoc(r); return s.exists() ? s.data() : {}; };
   const [dia, diaM, obj] = await Promise.all([lee(refDia(f)), lee(refDia(m)), lee(ref("objetivos"))]);
-  return { f, m, dia, diaM, semM: vigenteEn(obj, "semana", m), ...tuDia(f, dia, obj) };
+  const t = tuDia(f, dia, obj), ps = [t.semana, t.mesV].filter(Boolean);
+  const rango = ps.length ? await diasEntre(ps.map(p => p.desde).sort()[0], ps.map(p => p.hasta).sort().reverse()[0]) : {};
+  return { f, m, dia, diaM, rango, semM: vigenteEn(obj, "semana", m), ...t };
+}
+// Los objetivos del día de todo el periodo (semana y mes), para contar las medidas con clave. Una sola consulta.
+async function diasEntre(desde, hasta) {
+  const s = await getDocs(query(collection(db, "users", uid, "dias"), where(documentId(), ">=", desde), where(documentId(), "<=", hasta)));
+  const o = {}; s.forEach(d => { const x = d.data(); o[d.id] = [...(x.claude || []), ...(x.yo || [])]; });
+  return o;
+}
+// Lo de hoy con lo que acabas de palomear aunque siga guardándose.
+const conMarca = (k, x) => k in tdMarcas ? { ...x, done: tdMarcas[k] } : x;
+const hoyMarcados = () => td.items.map(x => conMarca("d" + x.lista + "|" + (x.area || "") + "|" + x.texto, x));
+// Avance de los objetivos de la semana y del mes que tienen medidas: hábitos en vivo de index.html (los de hoy también)
+// y objetivos del día del periodo. Llave = periodo|área|texto.
+function avances(hoy) {
+  const porDia = window.levelListo === uid && window.habitosPorDia ? window.habitosPorDia() : null, hab = porDia && {};
+  if (porDia) for (const [k, l] of Object.entries(porDia)) hab[fechaDe(new Date(k))] = l;
+  const dias = { ...td.rango, [td.f]: hoy }, r = new Map();
+  for (const p of [td.semana, td.mesV]) for (const x of p?.items || []) { const a = medir(x, p, hab, dias); if (a) r.set(p.id + "|" + x.area + "|" + x.texto, a); }
+  return r;
+}
+// Lo medido se guarda en la base (done y avance) para que la Bitácora, «buenas noches» y nivel.py lo vean igual.
+// Un cambio que no se pudo guardar no se reintenta en cada repintado (se reintenta al recargar la app).
+const yaFallo = new Set();
+function sincronizar() {
+  if (!td || td.f !== fecha() || pendientes) return;
+  const av = avances(hoyMarcados()), cambios = [];
+  for (const p of [td.semana, td.mesV]) for (const x of p?.items || []) {
+    const a = av.get(p.id + "|" + x.area + "|" + x.texto);
+    if (!a || a.ms.some(m => m.n === null)) continue;
+    const avance = a.ms.map(m => m.n), done = x.manual ? !!x.done : a.listo;
+    if (!!x.done === done && JSON.stringify(x.avance || []) === JSON.stringify(avance)) continue;
+    const k = [p.id, x.area, x.texto, done, avance].join("|");
+    if (!yaFallo.has(k)) cambios.push({ k, pid: p.id, area: x.area, texto: x.texto, done, avance });
+  }
+  if (!cambios.length) return;
+  const r = ref("objetivos");
+  enFila(() => cambiar("objetivos", d => { for (const c of cambios) {
+    const x = (d[c.pid]?.items || []).find(x => x.area === c.area && x.texto === c.texto);
+    if (x && !x.manual) x.done = c.done;
+    if (x) x.avance = c.avance;
+  } }, r)).then(ok => { if (!ok) cambios.forEach(c => yaFallo.add(c.k)); });
 }
 async function refrescarTd(abrirSiFalta = false) {
   const yo = ++tdVuelta, u = uid;
@@ -317,6 +359,7 @@ async function refrescarTd(abrirSiFalta = false) {
   td = d;
   if (!pendientes) tdMarcas = {}; // ya no queda nada en fila: lo de la base es lo bueno
   if (abrirSiFalta && td.faltan && !tdAbierto() && $("#bt").classList.contains("hidden")) abrirTd(); else pintarTd(); // no encima de la Bitácora
+  sincronizar();
 }
 function pintarFab() {
   const fab = $("#tdFab"), abierto = tdAbierto(), t = td || { hechos: 0, total: 0, faltan: 0 };
@@ -330,27 +373,33 @@ function pintarFab() {
 }
 // nota = a qué se conecta (la semana de un objetivo de hoy, el mes de uno de la semana): no se tacha al marcarlo.
 const casilla = (data, x, etiqueta, nota) => `<label class="bt-panel bt-hito${x.done ? " done" : ""}">
-  <input type="checkbox" ${data}${x.done ? " checked" : ""}><span>${etiqueta ? `<span class="bt-sub">${esc(etiqueta)}</span> ` : ""}${esc(x.texto)}${nota ? `<span class="bt-sub td-nota">${esc(nota)}</span>` : ""}</span></label>`;
+  <input type="checkbox" ${data}${x.done ? " checked" : ""}><span>${etiqueta ? `<span class="bt-sub">${esc(etiqueta)}</span> ` : ""}${esc(x.texto)}${[nota].flat().filter(Boolean).map(n => `<span class="bt-sub td-nota">${esc(n)}</span>`).join("")}</span></label>`;
 function pintarTd() {
   pintarFab();
   if (!tdAbierto()) return;
   const el = $("#tdBody");
   if (!td) { el.innerHTML = `<p class="bt-sub">Cargando…</p>`; return; }
   const yoM = td.diaM.yo || [];
-  const conMarca = (k, x) => k in tdMarcas ? { ...x, done: tdMarcas[k] } : x;
-  const items = td.items.map(x => conMarca("d" + x.lista + "|" + (x.area || "") + "|" + x.texto, x)), hechos = items.filter(x => x.done).length;
+  const items = hoyMarcados(), hechos = items.filter(x => x.done).length, av = avances(items);
   const per = p => p && { ...p, items: (p.items || []).map(x => conMarca("o" + p.id + "|" + x.area + "|" + x.texto, x)) };
   const semana = per(td.semana), mesP = per(td.mesV), { grupos, sueltos } = conectar(items, semana, mesP);
-  const semN = semana?.items?.length || 0, semH = semana ? semana.items.filter(x => x.done).length : 0;
+  const semN = semana?.items?.length || 0;
   // Dos apartados: HOY (cada uno dice a qué objetivo de la semana ayuda) y SEMANA (cada uno dice su objetivo del mes).
   // El mes es contexto (el plan de vida); su último día sale su propio apartado para marcarlo.
-  const dobj = x => `data-dobj="${esc(x.lista + "|" + (x.area || "") + "|" + x.texto)}"`, oobj = (p, x) => `data-obj="${esc(p.id + "|" + x.area + "|" + x.texto)}"`;
-  const textos = l => l.map(x => x.texto).join(" · "), grupoDe = x => grupos.find(g => g.sem.includes(x) || g.hoy.includes(x));
+  // Lo que tiene medidas se marca solo (casilla bloqueada) y enseña su avance, p. ej. «Meditar 3/7»; con `manual`, solo el avance.
+  const dobj = x => `data-dobj="${esc(x.lista + "|" + (x.area || "") + "|" + x.texto)}"`;
+  const avDe = (p, x) => av.get(p.id + "|" + x.area + "|" + x.texto);
+  const oobj = (p, x) => { const a = avDe(p, x); return `data-obj="${esc(p.id + "|" + x.area + "|" + x.texto)}"` + (a && !x.manual ? ` disabled title="Se marca solo al llegar a la meta"` : ""); };
+  const conAv = (p, x) => { const a = avDe(p, x); return a && !x.manual ? { ...x, done: a.listo } : x; };
+  const deMesTxt = x => { const a = avDe(mesP, x); return x.texto + (a ? ` (${avanceTxt(a)})` : ""); };
+  const textos = l => [...new Set(l.map(x => x.texto))].join(" · "), grupoDe = x => grupos.find(g => g.sem.includes(x) || g.hoy.includes(x));
   const deHoy = x => { const g = grupoDe(x), et = x.lista === "yo" ? "Tuyo" + (x.area ? " · " + x.area : "") : x.area;
-    return casilla(dobj(x), x, et, !g ? "" : g.sem.length ? "↳ Semana: " + textos(g.sem) : "↳ Mes: " + textos(g.mes)); };
+    return casilla(dobj(x), x, et, !g ? "" : g.sem.length ? "↳ Semana: " + textos(g.sem) : "↳ Mes: " + g.mes.map(deMesTxt).join(" · ")); };
   const hoyL = [...grupos.flatMap(g => g.hoy), ...sueltos], soloMes = grupos.filter(g => !g.sem.length && g.mes.length);
-  const mesN = mesP?.items?.length || 0, mesH = mesP ? mesP.items.filter(x => x.done).length : 0;
-  const areasM = [...new Set((td.semM?.items || []).map(x => x.area))];
+  const mesN = mesP?.items?.length || 0, mesH = mesP ? mesP.items.filter(x => conAv(mesP, x).done).length : 0;
+  const semHv = semana ? semana.items.filter(x => conAv(semana, x).done).length : 0;
+  // «Para mañana» se liga a un objetivo de la semana: guarda su área y, si se mide con objetivos del día, su clave.
+  const opcM = (td.semM?.items || []).map(x => ({ v: x.area + "|" + (x.medidas?.find(m => m.clave)?.clave || ""), t: x.area + " · " + x.texto }));
   // Se repinta entera: se guardan lo que llevaba escrito para mañana (texto y área) y el foco (VoiceOver / teclado), y se reponen después.
   const borrador = $("#tdMan input", el)?.value || "", areaB = $("#tdMan select", el)?.value || "";
   const a = el.contains(document.activeElement) ? document.activeElement : null;
@@ -361,17 +410,18 @@ function pintarTd() {
       ${td.dia.primera ? `<div class="bt-sub">Primera acción: ${esc(td.dia.primera)}</div>` : ""}</div>` : ""}
     <h3 class="bt-plate">Hoy · ${hechos}/${td.total}</h3>
     ${hoyL.map(deHoy).join("") || `<p class="bt-sub">Hoy todavía no hay objetivos. Los planeamos en «buenas noches» o aquí con Claude, y abajo puedes agregar los tuyos para mañana.</p>`}
-    <h3 class="bt-plate">Semana · ${semH}/${semN}</h3>
+    <h3 class="bt-plate">Semana · ${semHv}/${semN}</h3>
     ${semana ? `<p class="bt-sub" style="margin:-4px 0 8px">${corta(semana.desde)} → ${corta(semana.hasta)}</p>
-      ${semana.items.map(x => { const g = grupoDe(x); return casilla(oobj(semana, x), x, x.area, !td.mes && g.mes.length ? "Mes: " + textos(g.mes) : ""); }).join("")}`
+      ${semana.items.map(x => { const g = grupoDe(x), a = avDe(semana, x);
+        return casilla(oobj(semana, x), conAv(semana, x), x.area, [a && "Avance: " + avanceTxt(a), !td.mes && g.mes.length && "Mes: " + g.mes.map(deMesTxt).join(" · ")]); }).join("")}`
       : `<p class="bt-sub">No hay objetivos de esta semana. Los cargamos en la revisión del domingo.</p>`}
     ${!td.mes && soloMes.length ? `<div class="bt-panel"><span class="bt-legend">Del mes, sin objetivo esta semana</span>
-      ${soloMes.map(g => `<div class="bt-sub"><b>${esc(g.area)}</b> · ${esc(textos(g.mes))}</div>`).join("")}</div>` : ""}
-    ${td.mes ? `<h3 class="bt-plate">Mes · ${mesH}/${mesN}</h3>${mesP.items.map(x => casilla(oobj(mesP, x), x, x.area)).join("")}` : ""}
+      ${soloMes.map(g => `<div class="bt-sub"><b>${esc(g.area)}</b> · ${esc(g.mes.map(deMesTxt).join(" · "))}</div>`).join("")}</div>` : ""}
+    ${td.mes ? `<h3 class="bt-plate">Mes · ${mesH}/${mesN}</h3>${mesP.items.map(x => { const a = avDe(mesP, x); return casilla(oobj(mesP, x), conAv(mesP, x), x.area, a && "Avance: " + avanceTxt(a)); }).join("")}` : ""}
     <h3 class="bt-plate">Para mañana</h3>
     <form id="tdMan" class="bt-panel bt-form"><span class="bt-legend">${corta(td.m)} · se suma a lo que planeemos en «buenas noches»</span>
       <input name="texto" placeholder="Ej. Llamar a Rubens" required maxlength="120">
-      ${areasM.length ? `<select name="area" aria-label="A qué objetivo de la semana ayuda"><option value="">Sin objetivo de la semana</option>${areasM.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join("")}</select>` : ""}
+      ${opcM.length ? `<select name="area" aria-label="A qué objetivo de la semana ayuda"><option value="">Sin objetivo de la semana</option>${opcM.map(o => `<option value="${esc(o.v)}">${esc(o.t.length > 60 ? o.t.slice(0, 59) + "…" : o.t)}</option>`).join("")}</select>` : ""}
       <button class="bt-cta" type="submit">Agregar</button></form>
     ${tdFallidos.map(x => `<div class="bt-panel bt-item"><div><span class="bt-sub bt-warn">No se guardó</span> ${esc(x.texto)}</div><div class="bt-acts"><button type="button" data-reintentar="${esc(x.texto)}">Reintentar</button></div></div>`).join("")}
     ${yoM.map(x => `<div class="bt-panel bt-item"><div>${x.area ? `<span class="bt-sub">${esc(x.area)}</span> ` : ""}${esc(x.texto)}</div><div class="bt-acts"><button type="button" data-quitar="${esc(x.texto)}">${tdBorrar === x.texto ? "¿Seguro?" : "Quitar"}</button></div></div>`).join("")}
@@ -394,7 +444,7 @@ async function onClickTd(e) {
   const b = e.target.closest("button, input[data-obj], input[data-dobj]"); if (!b) return;
   if (b.dataset.cerrar !== undefined) return cerrarTd();
   if (!td || otroDia()) return; // antes de guardar cualquier casilla: con el día viejo, la semana o el mes serían los de antes
-  if (b.dataset.reintentar) { const x = tdFallidos.find(x => x.texto === b.dataset.reintentar); if (!x) return; tdFallidos = tdFallidos.filter(y => y !== x); pintarTd(); return guardarManana(x.texto, x.area); }
+  if (b.dataset.reintentar) { const x = tdFallidos.find(x => x.texto === b.dataset.reintentar); if (!x) return; tdFallidos = tdFallidos.filter(y => y !== x); pintarTd(); return guardarManana(x.texto, x.area, x.clave); }
   if (b.dataset.obj) { const k = "o" + b.dataset.obj, v = b.checked; tdMarcas[k] = v; return marcarObjetivo(b).then(ok => ok || soltarMarca(k, v)); }
   const f = td.f, m = td.m;
   if (b.dataset.dobj) {
@@ -419,21 +469,21 @@ async function onClickTd(e) {
 async function onSubmitTd(e) {
   e.preventDefault();
   if (!td || otroDia()) return; // lo escrito se queda en el campo para el «mañana» nuevo
-  const f = e.target, texto = (f.elements.texto?.value || "").trim(), area = f.elements.area?.value || "";
+  const f = e.target, texto = (f.elements.texto?.value || "").trim(), [area = "", clave = ""] = (f.elements.area?.value || "").split("|");
   if (!texto) return;
   f.elements.texto.value = ""; if (f.elements.area) f.elements.area.value = ""; // antes del repintado, que repone lo que haya escrito
-  guardarManana(texto, area);
+  guardarManana(texto, area, clave);
 }
-// area = a qué objetivo de la semana ayuda (así se conecta en «Tu día» de mañana); vacía = suelto.
-async function guardarManana(texto, area = "") {
+// area/clave = a qué objetivo de la semana ayuda (así se conecta y, si se mide con objetivos del día, suma); vacía = suelto.
+async function guardarManana(texto, area = "", clave = "") {
   const r = refDia(td.m), u = uid;
   tdVuelta++;
-  const ok = await enFila(() => cambiar("diaM", d => { d.yo = d.yo || []; if (!d.yo.some(x => x.texto === texto)) d.yo.push({ texto, ...(area && { area }), done: false }); }, r));
+  const ok = await enFila(() => cambiar("diaM", d => { d.yo = d.yo || []; if (!d.yo.some(x => x.texto === texto)) d.yo.push({ texto, ...(area && { area }), ...(clave && { clave }), done: false }); }, r));
   if (u !== uid) return; // cambió la cuenta mientras guardaba: nada de esta sesión se muestra en la otra
   if (ok) return aviso("Agregado para mañana ✓");
   const i = $("#tdMan input"), sel = $("#tdMan select");
-  if (i && !i.value) { i.value = texto; if (sel) sel.value = area; } // el campo está libre: regresa ahí para reintentar
-  else { tdFallidos.push({ texto, area }); pintarTd(); }             // ya escribías otro: se queda abajo con «Reintentar»
+  if (i && !i.value) { i.value = texto; if (sel) sel.value = area + "|" + clave; } // el campo está libre: regresa ahí para reintentar
+  else { tdFallidos.push({ texto, area, clave }); pintarTd(); }                     // ya escribías otro: se queda abajo con «Reintentar»
 }
 
 function montar() {
@@ -546,6 +596,8 @@ function montar() {
   $("#td").addEventListener("submit", onSubmitTd);
   // Sale sola al abrir la app (cuando index.html ya cargó tus hábitos) y al volver después de 10 min o de otro día.
   addEventListener("level:listo", () => { if (uid && window.levelListo === uid) refrescarTd(true); });
+  // index.html avisa cada vez que guarda (p. ej. al marcar «Meditar»): se recuenta la semana y el mes sin volver a leer.
+  let tHab; addEventListener("level:habitos", () => { if (!td || window.levelListo !== uid) return; pintarTd(); clearTimeout(tHab); tHab = setTimeout(sincronizar, 2000); });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { ocultaDesde = Date.now(); return; }
     if (uid && window.levelListo === uid && (Date.now() - ocultaDesde > 6e5 || td?.f !== fecha())) refrescarTd(true);
@@ -558,7 +610,7 @@ function arrancar(intentos = 0) {
   db = getFirestore(app);
   montar();
   onAuthStateChanged(getAuth(app), u => {
-    uid = u?.uid || null; cache = {}; td = null; tdVuelta++; tdBorrar = null; tdMarcas = {}; tdFallidos = [];
+    uid = u?.uid || null; cache = {}; td = null; tdVuelta++; tdBorrar = null; tdMarcas = {}; tdFallidos = []; yaFallo.clear();
     $("#tdBody").innerHTML = ""; // lo de la cuenta anterior (incluido un borrador de «Para mañana») no pasa a la nueva
     $("#btFab").classList.toggle("hidden", !uid);
     $("#tdFab").classList.toggle("hidden", !uid);

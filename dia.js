@@ -25,10 +25,25 @@ export function tuDia(f, dia, objetivos) {
 const llave = a => (a || "").trim().toLowerCase();
 export function conectar(items, semana, mes) {
   const grupos = [], de = a => grupos.find(g => llave(g.area) === llave(a));
-  const grupo = a => de(a) || (grupos.push({ area: a, sem: [], mes: [], hoy: [] }), grupos.at(-1));
+  const grupo = a => de(a) || (grupos.push({ area: a, sem: [], mes: [], hoy: [] }), grupos[grupos.length - 1]);
   for (const s of semana?.items || []) grupo(s.area).sem.push(s);
   for (const m of mes?.items || []) grupo(m.area).mes.push(m);
   const sueltos = [];
   for (const x of items) (x.area && de(x.area) ? de(x.area).hoy : sueltos).push(x);
   return { grupos: [...grupos.filter(g => g.hoy.length), ...grupos.filter(g => !g.hoy.length)], sueltos };
 }
+
+// Medidas (opcional) de un objetivo de la semana o del mes, contadas solo dentro de su periodo (p):
+//   {habitos: ["Meditar"], meta: 7, nombre?} = días con alguno de esos hábitos marcado en LEVEL (habitos = {fecha: [nombres]});
+//   {clave: "nivel", meta: 4, nombre?}       = objetivos del día hechos con esa clave y la misma área (dias = {fecha: [objetivos]}).
+// Sin `manual`, la casilla se marca sola cuando todas llegan a su meta; con `manual: true` (tiene una parte que no se
+// mide, p. ej. un examen) solo enseña el avance. Sin datos de hábitos todavía, n = null («…») y no se decide nada.
+export function medir(x, p, habitos, dias) {
+  if (!x?.medidas?.length || !p) return null;
+  const en = f => p.desde <= f && f <= p.hasta, k = llave(x.area);
+  const ms = x.medidas.map(m => ({ ...m, n: m.habitos
+    ? habitos ? Object.entries(habitos).filter(([f, l]) => en(f) && (l || []).some(h => m.habitos.some(n => llave(n) === llave(h)))).length : null
+    : Object.entries(dias || {}).filter(([f]) => en(f)).reduce((s, [, l]) => s + (l || []).filter(o => o.done && o.clave === m.clave && llave(o.area) === k).length, 0) }));
+  return { ms, listo: !x.manual && ms.every(m => m.n !== null && m.n >= m.meta) };
+}
+export const avanceTxt = a => a.ms.map(m => `${m.nombre || (m.habitos ? m.habitos[0] : m.clave)} ${m.n ?? "…"}/${m.meta}`).join(" · ");
