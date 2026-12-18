@@ -312,6 +312,9 @@ async function onSubmit(e) {
 // y el círculo de abajo a la izquierda la abre y la cierra cuando quieras.
 const refDia = f => doc(db, "users", uid, "dias", f);
 let td = null, tdVuelta = 0, ocultaDesde = 0, tdBorrar = null;
+// Casillas cuyo guardado sigue en fila (se respetan al repintar, p. ej. al tocar un hábito) y objetivos para mañana
+// que no se pudieron guardar (se quedan visibles con «Reintentar» aunque ya estés escribiendo otro).
+let tdMarcas = {}, tdFallidos = [];
 // Si la ventana quedó abierta de un día a otro, nada se escribe con las fechas viejas: se recarga el día nuevo.
 const otroDia = () => { if (td.f === fecha()) return false; tdBorrar = null; aviso("Ya es otro día: aquí está tu día nuevo"); refrescarTd(); return true; };
 const tdAbierto = () => !$("#td").classList.contains("hidden");
@@ -330,6 +333,7 @@ async function refrescarTd(abrirSiFalta = false) {
   }
   if (yo !== tdVuelta || u !== uid) return; // un clic o un cambio de cuenta mientras cargaba: esta carga ya no vale
   td = d;
+  if (!pendientes) tdMarcas = {}; // ya no queda nada en fila: lo de la base es lo bueno
   if (abrirSiFalta && td.faltan && !tdAbierto()) abrirTd(); else pintarTd();
 }
 function pintarFab() {
@@ -351,6 +355,9 @@ function pintarTd() {
   if (!td) { el.innerHTML = `<p class="bt-sub">Cargando…</p>`; return; }
   const hab = window.levelListo === uid && window.habitosHoy ? window.habitosHoy() : null;
   const yoM = td.diaM.yo || [];
+  const conMarca = (k, x) => k in tdMarcas ? { ...x, done: tdMarcas[k] } : x;
+  const items = td.items.map(x => conMarca("d" + x.lista + "|" + (x.area || "") + "|" + x.texto, x)), hechos = items.filter(x => x.done).length;
+  const per = p => p && { ...p, items: (p.items || []).map(x => conMarca("o" + p.id + "|" + x.area + "|" + x.texto, x)) };
   // Se repinta entera: se guardan lo que llevaba escrito para mañana y el foco (VoiceOver / teclado), y se reponen después.
   const borrador = $("#tdMan input", el)?.value || "", a = el.contains(document.activeElement) ? document.activeElement : null;
   const k = a && (a.name === "texto" ? "texto" : ["dobj", "obj", "habito", "quitar"].find(k => a.dataset[k] !== undefined)), v = k && a.dataset[k];
@@ -358,11 +365,11 @@ function pintarTd() {
     <p class="bt-sub" style="margin:-4px 0 12px">${corta(td.f)}</p>
     ${td.dia.principal ? `<div class="bt-panel"><span class="bt-legend">🎯 Lo principal</span><b>${esc(td.dia.principal)}</b>
       ${td.dia.primera ? `<div class="bt-sub">Primera acción: ${esc(td.dia.primera)}</div>` : ""}</div>` : ""}
-    <h3 class="bt-plate">Objetivos de hoy · ${td.hechos}/${td.total}</h3>
-    ${td.items.map(x => casilla(`data-dobj="${esc(x.lista + "|" + (x.area || "") + "|" + x.texto)}"`, x, x.lista === "yo" ? "Tuyo" : x.area)).join("")
+    <h3 class="bt-plate">Objetivos de hoy · ${hechos}/${td.total}</h3>
+    ${items.map(x => casilla(`data-dobj="${esc(x.lista + "|" + (x.area || "") + "|" + x.texto)}"`, x, x.lista === "yo" ? "Tuyo" : x.area)).join("")
       || `<p class="bt-sub">Hoy no hay objetivos. Los planeamos en «buenas noches», y abajo puedes agregar los tuyos para mañana.</p>`}
-    ${td.sem ? periodo(td.sem, "Tu semana") : ""}
-    ${td.mes ? periodo(td.mes, "Tu mes") : ""}
+    ${td.sem ? periodo(per(td.sem), "Tu semana") : ""}
+    ${td.mes ? periodo(per(td.mes), "Tu mes") : ""}
     <h3 class="bt-plate">Hábitos · ${hab ? `${hab.filter(h => h.done).length}/${hab.length}` : "…"}</h3>
     ${hab ? `<div class="td-habs">${hab.map((h, i) => `<button type="button" class="td-hab${h.done ? " done" : ""}" data-habito="${i}" aria-pressed="${h.done}">
       <span aria-hidden="true">${esc(h.emoji || "•")}</span>${esc(h.name)}</button>`).join("")}</div>` : `<p class="bt-sub">Cargando tus hábitos…</p>`}
@@ -374,6 +381,7 @@ function pintarTd() {
     <h3 class="bt-plate">Para mañana</h3>
     <form id="tdMan" class="bt-panel bt-form"><span class="bt-legend">${corta(td.m)} · se suma a lo que planeemos en «buenas noches»</span>
       <input name="texto" placeholder="Ej. Llamar a Rubens" required maxlength="120"><button class="bt-cta" type="submit">Agregar</button></form>
+    ${tdFallidos.map(t => `<div class="bt-panel bt-item"><div><span class="bt-sub bt-warn">No se guardó</span> ${esc(t)}</div><div class="bt-acts"><button type="button" data-reintentar="${esc(t)}">Reintentar</button></div></div>`).join("")}
     ${yoM.map(x => `<div class="bt-panel bt-item"><div>${esc(x.texto)}</div><div class="bt-acts"><button type="button" data-quitar="${esc(x.texto)}">${tdBorrar === x.texto ? "¿Seguro?" : "Quitar"}</button></div></div>`).join("")}
     <button class="bt-cta" type="button" data-cerrar style="margin-top:16px">Empezar el día</button>`;
   if (borrador) $("#tdMan input", el).value = borrador;
@@ -397,11 +405,13 @@ async function onClickTd(e) {
     return;
   }
   if (!td || otroDia()) return; // antes de guardar cualquier casilla: con el día viejo, la semana o el mes serían los de antes
-  if (b.dataset.obj) return marcarObjetivo(b);
+  if (b.dataset.reintentar) { const t = b.dataset.reintentar; tdFallidos = tdFallidos.filter(x => x !== t); pintarTd(); return guardarManana(t); }
+  if (b.dataset.obj) { tdMarcas["o" + b.dataset.obj] = b.checked; return marcarObjetivo(b); }
   const f = td.f, m = td.m;
   if (b.dataset.dobj) {
     // Por lista, área y texto: Claude puede repetir un texto en dos negocios.
     const [lista, area, ...t] = b.dataset.dobj.split("|"), texto = t.join("|"), done = b.checked, r = refDia(f);
+    tdMarcas["d" + b.dataset.dobj] = done;
     tdVuelta++;
     return enFila(() => cambiar("dia", d => { const x = (d[lista] || []).find(x => (x.area || "") === area && x.texto === texto); if (x) x.done = done; }, r));
   }
@@ -416,14 +426,20 @@ async function onClickTd(e) {
 async function onSubmitTd(e) {
   e.preventDefault();
   if (!td || otroDia()) return; // lo escrito se queda en el campo para el «mañana» nuevo
-  const f = e.target, texto = (f.elements.texto?.value || "").trim(), r = refDia(td.m);
+  const f = e.target, texto = (f.elements.texto?.value || "").trim();
   if (!texto) return;
-  tdVuelta++;
   f.elements.texto.value = ""; // antes del repintado, que repone lo que haya escrito
-  const u = uid, ok = await enFila(() => cambiar("diaM", d => { d.yo = d.yo || []; if (!d.yo.some(x => x.texto === texto)) d.yo.push({ texto, done: false }); }, r));
+  guardarManana(texto);
+}
+async function guardarManana(texto) {
+  const r = refDia(td.m), u = uid;
+  tdVuelta++;
+  const ok = await enFila(() => cambiar("diaM", d => { d.yo = d.yo || []; if (!d.yo.some(x => x.texto === texto)) d.yo.push({ texto, done: false }); }, r));
   if (u !== uid) return; // cambió la cuenta mientras guardaba: nada de esta sesión se muestra en la otra
-  if (ok) aviso("Agregado para mañana ✓");
-  else { const i = $("#tdMan input"); if (i && !i.value) i.value = texto; } // no se guardó: el texto regresa para reintentar
+  if (ok) return aviso("Agregado para mañana ✓");
+  const i = $("#tdMan input");
+  if (i && !i.value) i.value = texto;                 // el campo está libre: regresa ahí para reintentar
+  else { tdFallidos.push(texto); pintarTd(); }        // ya escribías otro: se queda abajo con «Reintentar»
 }
 
 function montar() {
@@ -548,7 +564,7 @@ function arrancar(intentos = 0) {
   db = getFirestore(app);
   montar();
   onAuthStateChanged(getAuth(app), u => {
-    uid = u?.uid || null; cache = {}; td = null; tdVuelta++; tdBorrar = null;
+    uid = u?.uid || null; cache = {}; td = null; tdVuelta++; tdBorrar = null; tdMarcas = {}; tdFallidos = [];
     $("#tdBody").innerHTML = ""; // lo de la cuenta anterior (incluido un borrador de «Para mañana») no pasa a la nueva
     $("#btFab").classList.toggle("hidden", !uid);
     $("#tdFab").classList.toggle("hidden", !uid);
