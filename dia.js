@@ -39,13 +39,14 @@ export function conectar(items, semana, mes) {
 //   {habitos: ["Meditar"], meta: 7, nombre?} = días con alguno de esos hábitos marcado en LEVEL (habitos = {fecha: [nombres]});
 //   {clave: "nivel", meta: 4, nombre?}       = objetivos del día hechos con esa clave y la misma área (dias = {fecha: [objetivos]}).
 // Sin `manual`, la casilla se marca sola cuando todas llegan a su meta; con `manual: true` (tiene una parte que no se
-// mide, p. ej. un examen) solo enseña el avance. Sin datos de hábitos todavía, n = null («…») y no se decide nada.
+// mide, p. ej. un examen) solo enseña el avance. Sin datos (hábitos sin cargar o dias = null porque falló la consulta),
+// n = null («…») y no se decide ni se guarda nada.
 export function medir(x, p, habitos, dias) {
   if (!x?.medidas?.length || !p) return null;
   const en = f => p.desde <= f && f <= p.hasta, k = llave(x.area);
   const ms = x.medidas.map(m => ({ ...m, n: m.habitos
     ? habitos ? Object.entries(habitos).filter(([f, l]) => en(f) && (l || []).some(h => m.habitos.some(n => llave(n) === llave(h)))).length : null
-    : Object.entries(dias || {}).filter(([f]) => en(f)).reduce((s, [, l]) => s + (l || []).filter(o => o.done && o.clave === m.clave && llave(o.area) === k).length, 0) }));
+    : dias ? Object.entries(dias).filter(([f]) => en(f)).reduce((s, [, l]) => s + (l || []).filter(o => o.done && o.clave === m.clave && llave(o.area) === k).length, 0) : null }));
   return { ms, listo: !x.manual && ms.every(m => m.n !== null && m.n >= m.meta) };
 }
 export const avanceTxt = a => a.ms.map(m => `${m.nombre || (m.habitos ? m.habitos[0] : m.clave)} ${m.n ?? "…"}/${m.meta}`).join(" · ");

@@ -72,6 +72,8 @@ assert.deepEqual([a.ms[0].n, a.listo], [2, true]); // otra área y otra semana n
 a = medir({ area: "Tremble", texto: "4 niveles", manual: true, medidas: [{ clave: "nivel", meta: 2 }] }, P, hab, dias3);
 assert.equal(a.listo, false); // manual: solo enseña el avance
 assert.equal(medir({ area: "X", texto: "sin medidas" }, P, hab, dias3), null);
+a = medir({ area: "Tremble", texto: "4 niveles", medidas: [{ clave: "nivel", meta: 2 }] }, P, hab, null); // falló la consulta de los días
+assert.deepEqual([a.ms[0].n, a.listo], [null, false]);
 
 // El id sale del nombre del campo aunque el periodo traiga otro o ninguno.
 assert.equal(tuDia("2026-12-17", {}, { "sem-2026-12-14": { ...obj["sem-2026-12-14"], id: "otro" } }).semana.id, "sem-2026-12-14");

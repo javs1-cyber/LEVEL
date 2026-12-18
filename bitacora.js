@@ -308,13 +308,13 @@ async function cargarDia() {
   return { f, m, dia, diaM, rango, semM: vigenteEn(obj, "semana", m), ...t };
 }
 // Los objetivos del día de todo el periodo (semana y mes), para contar las medidas con clave. Una sola consulta.
-// Si la consulta falla, «Tu día» carga igual: solo se cuenta lo de hoy.
+// Si la consulta falla, «Tu día» carga igual; las medidas con clave quedan en «…» (null) y no se guardan.
 async function diasEntre(desde, hasta) {
   try {
     const s = await getDocs(query(collection(db, "users", uid, "dias"), where(documentId(), ">=", desde), where(documentId(), "<=", hasta)));
     const o = {}; s.forEach(d => { const x = d.data(); o[d.id] = [...(x.claude || []), ...(x.yo || [])]; });
     return o;
-  } catch (err) { console.error("Tu día: días del periodo", err); return {}; }
+  } catch (err) { console.error("Tu día: días del periodo", err); return null; }
 }
 // Lo de hoy con lo que acabas de palomear aunque siga guardándose.
 const conMarca = (k, x) => k in tdMarcas ? { ...x, done: tdMarcas[k] } : x;
@@ -324,7 +324,7 @@ const hoyMarcados = () => td.items.map(x => conMarca("d" + x.lista + "|" + (x.ar
 function avances(hoy) {
   const porDia = window.levelListo === uid && window.habitosPorDia ? window.habitosPorDia() : null, hab = porDia && {};
   if (porDia) for (const [k, l] of Object.entries(porDia)) hab[fechaDe(new Date(k))] = l;
-  const dias = { ...td.rango, [td.f]: hoy }, r = new Map();
+  const dias = td.rango && { ...td.rango, [td.f]: hoy }, r = new Map();
   for (const p of [td.semana, td.mesV]) for (const x of p?.items || []) { const a = medir(x, p, hab, dias); if (a) r.set(p.id + "|" + x.area + "|" + x.texto, a); }
   return r;
 }
