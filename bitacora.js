@@ -227,13 +227,16 @@ const cerrar = () => { $("#bt").classList.add("hidden"); document.body.style.ove
 
 // Los guardados de casillas van en fila, en el orden de los clics: así siempre gana el último, aunque la conexión sea lenta.
 // Cuando ya no queda nada en fila se repinta con lo guardado (si falló, la casilla regresa): la Bitácora si sigue en
-// Objetivos y «Tu día» si está abierto.
+// Objetivos, y «Tu día» (o solo su círculo, si está cerrada). Devuelve si ESTE guardado salió bien.
 async function enFila(fn) {
   pendientes++;
-  await (filaObj = filaObj.then(async () => { try { await fn(); } catch (err) { console.error("Bitácora", err); aviso("No se pudo guardar"); } }));
-  if (--pendientes) return;
-  if (tab === "objetivos") pintar();
-  if (tdAbierto()) refrescarTd();
+  let ok = true;
+  await (filaObj = filaObj.then(async () => { try { await fn(); } catch (err) { ok = false; console.error("Bitácora", err); aviso("No se pudo guardar"); } }));
+  if (!--pendientes) {
+    if (tab === "objetivos") pintar();
+    if (uid) refrescarTd();
+  }
+  return ok;
 }
 function marcarObjetivo(b) {
   // Se busca por área y texto, no por posición: Claude puede reescribir la lista mientras la pestaña está abierta.
@@ -315,7 +318,11 @@ async function cargarDia() {
 async function refrescarTd(abrirSiFalta = false) {
   const yo = ++tdVuelta, u = uid;
   let d;
-  try { d = await cargarDia(); } catch (err) { console.error("Tu día", err); return; }
+  try { d = await cargarDia(); } catch (err) {
+    console.error("Tu día", err);
+    if (yo === tdVuelta && tdAbierto() && !td) $("#tdBody").innerHTML = `<p class="bt-sub bt-warn">No se pudo cargar. Revisa tu conexión y vuelve a tocar el círculo.</p>`;
+    return;
+  }
   if (yo !== tdVuelta || u !== uid) return; // un clic o un cambio de cuenta mientras cargaba: esta carga ya no vale
   td = d;
   if (abrirSiFalta && td.faltan && !tdAbierto()) abrirTd(); else pintarTd();
@@ -339,12 +346,15 @@ function pintarTd() {
   if (!td) { el.innerHTML = `<p class="bt-sub">Cargando…</p>`; return; }
   const hab = window.levelListo === uid && window.habitosHoy ? window.habitosHoy() : null;
   const yoM = td.diaM.yo || [];
+  // Se repinta entera: se guardan lo que llevaba escrito para mañana y el foco (VoiceOver / teclado), y se reponen después.
+  const borrador = $("#tdMan input", el)?.value || "", a = el.contains(document.activeElement) ? document.activeElement : null;
+  const k = a && (a.name === "texto" ? "texto" : ["dobj", "obj", "habito", "quitar"].find(k => a.dataset[k] !== undefined)), v = k && a.dataset[k];
   el.innerHTML = `
     <p class="bt-sub" style="margin:-4px 0 12px">${corta(td.f)}</p>
     ${td.dia.principal ? `<div class="bt-panel"><span class="bt-legend">🎯 Lo principal</span><b>${esc(td.dia.principal)}</b>
       ${td.dia.primera ? `<div class="bt-sub">Primera acción: ${esc(td.dia.primera)}</div>` : ""}</div>` : ""}
     <h3 class="bt-plate">Objetivos de hoy · ${td.hechos}/${td.total}</h3>
-    ${td.items.map(x => casilla(`data-dobj="${esc(x.lista + "|" + x.texto)}"`, x, x.lista === "yo" ? "Tuyo" : x.area)).join("")
+    ${td.items.map(x => casilla(`data-dobj="${esc(x.lista + "|" + (x.area || "") + "|" + x.texto)}"`, x, x.lista === "yo" ? "Tuyo" : x.area)).join("")
       || `<p class="bt-sub">Hoy no hay objetivos. Los planeamos en «buenas noches», y abajo puedes agregar los tuyos para mañana.</p>`}
     ${td.sem ? periodo(td.sem, "Tu semana") : ""}
     ${td.mes ? periodo(td.mes, "Tu mes") : ""}
@@ -356,6 +366,8 @@ function pintarTd() {
       <input name="texto" placeholder="Ej. Llamar a Rubens" required maxlength="120"><button class="bt-cta" type="submit">Agregar</button></form>
     ${yoM.map(x => `<div class="bt-panel bt-item"><div>${esc(x.texto)}</div><div class="bt-acts"><button type="button" data-quitar="${esc(x.texto)}">Quitar</button></div></div>`).join("")}
     <button class="bt-cta" type="button" data-cerrar style="margin-top:16px">Empezar el día</button>`;
+  if (borrador) $("#tdMan input", el).value = borrador;
+  if (k) (k === "texto" ? $("#tdMan input", el) : [...el.querySelectorAll(`[data-${k}]`)].find(e => e.dataset[k] === v))?.focus({ preventScroll: true });
 }
 function abrirTd() {
   $("#td").classList.remove("hidden"); document.body.style.overflow = "hidden";
@@ -378,9 +390,10 @@ async function onClickTd(e) {
   if (!td) return;
   const f = td.f, m = td.m;
   if (b.dataset.dobj) {
-    const [lista, ...t] = b.dataset.dobj.split("|"), texto = t.join("|"), done = b.checked, r = refDia(f);
+    // Por lista, área y texto: Claude puede repetir un texto en dos negocios.
+    const [lista, area, ...t] = b.dataset.dobj.split("|"), texto = t.join("|"), done = b.checked, r = refDia(f);
     tdVuelta++;
-    return enFila(() => cambiar("dia", d => { const x = (d[lista] || []).find(x => x.texto === texto); if (x) x.done = done; }, r));
+    return enFila(() => cambiar("dia", d => { const x = (d[lista] || []).find(x => (x.area || "") === area && x.texto === texto); if (x) x.done = done; }, r));
   }
   if (b.dataset.quitar) {
     const texto = b.dataset.quitar, r = refDia(m);
@@ -393,8 +406,10 @@ async function onSubmitTd(e) {
   const f = e.target, texto = (f.elements.texto?.value || "").trim(), r = refDia(td.m);
   if (!texto) return;
   tdVuelta++;
-  await enFila(() => cambiar("diaM", d => { d.yo = d.yo || []; if (!d.yo.some(x => x.texto === texto)) d.yo.push({ texto, done: false }); }, r));
-  aviso("Agregado para mañana ✓");
+  f.elements.texto.value = ""; // antes del repintado, que repone lo que haya escrito
+  if (await enFila(() => cambiar("diaM", d => { d.yo = d.yo || []; if (!d.yo.some(x => x.texto === texto)) d.yo.push({ texto, done: false }); }, r)))
+    aviso("Agregado para mañana ✓");
+  else { const i = $("#tdMan input"); if (i && !i.value) i.value = texto; } // no se guardó: el texto regresa para reintentar
 }
 
 function montar() {
