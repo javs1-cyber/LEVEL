@@ -1142,7 +1142,7 @@ body #btFab{bottom:calc(84px + env(safe-area-inset-bottom))}
 .lpb-yo{position:absolute;inset:0}
 .lpb-yo img{position:absolute;left:50%;bottom:-5%;height:120%;translate:-50% 0;pointer-events:none} /* pies sobre la sombra de la plataforma, figura ≈ 90 % del alto como el cazador */
 .lpb-yo.mov .lpb-yo-rep{visibility:hidden}
-.lpb-yo-aura{opacity:var(--f,1);transition:opacity .3s ease-out}.lpb-yo.mov .lpb-yo-aura{opacity:0}
+.lpb-yo-aura{opacity:clamp(0,calc((var(--f,1) - .6) / .4),1);transition:opacity .3s ease-out} /* el humo y los rayos salen hasta un nivel alto: apagados antes del 50 (--f .6) y crecen hasta el 100 */.lpb-yo.mov .lpb-yo-aura{opacity:0}
 .lpb.yo .lpb-aura{opacity:calc(.1 + var(--f,1) * .3)} /* aura de tu personaje: crece poco a poco con el nivel (--f, portrait.js fuerza) */ /* el aura es de la silueta parado: en los movimientos se apaga y queda el borde */
 .lpb-yo :is(.lpb-yo-rep,.lpb-yo-mov){filter:drop-shadow(0 0 1.5px var(--rim)) drop-shadow(0 0 calc(var(--f,1) * 8px) color-mix(in srgb,var(--rim) 55%,transparent))} /* borde de luz del aura */
 </style>
