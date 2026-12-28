@@ -1,6 +1,15 @@
 // Prueba de la lógica de «Tu día» (dia.js): node test_dia.mjs
 import assert from "node:assert/strict";
-import { tuDia, conectar, medir, avanceTxt, esDomingo, finDeMes, manana, urlSegura, podcastsHechos } from "./dia.js";
+import { tuDia, conectar, medir, avanceTxt, esDomingo, finDeMes, manana, urlSegura, podcastsHechos, marcar } from "./dia.js";
+
+// marcar: la fecha se guarda al pasar a hecho (a mano o en automático), no se mueve si ya estaba hecho, y se borra al despalomear.
+const ob = { area: "Podcast", done: false };
+marcar(ob, true, "2026-12-29"); assert.deepEqual(ob, { area: "Podcast", done: true, hecho: "2026-12-29" });
+marcar(ob, true, "2027-01-02"); assert.equal(ob.hecho, "2026-12-29"); // otra sincronización con la meta ya cumplida
+marcar(ob, false, "2027-01-02"); assert.deepEqual(ob, { area: "Podcast", done: false });
+const auto = { area: "Podcast", done: false, medidas: [{ clave: "x", meta: 1 }] }; // se cumple solo el 29 dic, en la semana 28 dic–3 ene
+marcar(auto, true, "2026-12-29");
+assert.equal(podcastsHechos({ s: { tipo: "semana", desde: "2026-12-28", hasta: "2027-01-03", items: [auto] } }, "2026-06-01", "2026-12-31"), 1);
 
 // Roadmap: cuentan los podcasts palomeados por la fecha en que se palomearon; no los pendientes, ni otras áreas, ni meses.
 const pods = { "sem-2026-12-28": { tipo: "semana", desde: "2026-12-28", hasta: "2027-01-03", items: [

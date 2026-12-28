@@ -7,7 +7,7 @@
 import { getApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, runTransaction, deleteField, collection, query, where, getDocs, documentId } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
-import { manana, fechaDe, vigente as vigenteEn, tuDia, conectar, medir, avanceTxt, urlSegura, podcastsHechos } from "./dia.js"; // «Tu día»: users/{uid}/dias/{AAAA-MM-DD}
+import { manana, fechaDe, vigente as vigenteEn, tuDia, conectar, medir, avanceTxt, urlSegura, podcastsHechos, marcar } from "./dia.js"; // «Tu día»: users/{uid}/dias/{AAAA-MM-DD}
 
 // num: se guarda el número de la opción (1 = la primera), para ver tendencias. multi: lista de textos.
 // Sin lo que ya dice la app (18 dic): el sueño es el hábito «Dormir 8 horas» y los negocios, los objetivos que palomeas en
@@ -230,7 +230,7 @@ function marcarObjetivo(b) {
   tdVuelta++;
   return enFila(async () => {
     let hallado = false;
-    await cambiar("objetivos", d => { const x = (d[pid]?.items || []).find(x => x.area === area && x.texto === texto); if (x) { x.done = done; if (done) x.hecho = fecha(); else delete x.hecho; hallado = true; } }, r); // hecho: el roadmap cuenta podcasts por esa fecha
+    await cambiar("objetivos", d => { const x = (d[pid]?.items || []).find(x => x.area === area && x.texto === texto); if (x) { marcar(x, done, fecha()); hallado = true; } }, r); // hecho: el roadmap cuenta podcasts por esa fecha
     if (!hallado) aviso("Ese objetivo cambió: aquí está la lista nueva");
   });
 }
@@ -349,7 +349,7 @@ function sincronizar() {
   if (!cambios.length) return;
   const r = ref("objetivos");
   enFila(() => cambiar("objetivos", d => { for (const c of cambios) // todos los que coincidan (dos iguales se quedan iguales)
-    for (const x of (d[c.pid]?.items || []).filter(x => x.area === c.area && x.texto === c.texto)) { if (!x.manual) x.done = c.done; x.avance = c.avance; }
+    for (const x of (d[c.pid]?.items || []).filter(x => x.area === c.area && x.texto === c.texto)) { if (!x.manual) marcar(x, c.done, fecha()); x.avance = c.avance; }
   }, r), true);
 }
 

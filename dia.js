@@ -54,7 +54,10 @@ export const urlSegura = u => typeof u === "string" && /^https:\/\/[^\s"'<>`]+$/
 // «Podcasts escuchados» del roadmap = podcasts (área Podcast) palomeados en las semanas, por la fecha en que se palomearon
 // (`hecho`; los palomeados antes de guardarla cuentan el último día de su semana). La pestaña Podcasts ya no suma: ahí se
 // apunta la idea de un episodio que ya se palomeó, y sumarla lo contaría dos veces.
-export const podcastsHechos = (obj, desde, hasta) => Object.values(obj || {}).filter(p => p?.tipo === "semana")
+// Palomea o despalomea un objetivo. Guarda la fecha (hecho) solo cuando pasa de pendiente a hecho, así no se pierde la fecha original.
+// En automático es el día en que la app lo nota: dentro del periodo, porque solo se sincronizan la semana y el mes vigentes.
+export const marcar = (x, done, hoy) => { if (done && !x.done) x.hecho = hoy; if (!done) delete x.hecho; x.done = done; };
+export const podcastsHechos =(obj, desde, hasta) => Object.values(obj || {}).filter(p => p?.tipo === "semana")
   .flatMap(p => (p.items || []).filter(x => x.area === "Podcast" && x.done).map(x => x.hecho || p.hasta))
   .filter(f => desde <= f && f <= hasta).length;
 export const avanceTxt = a => a.ms.map(m => `${m.nombre || (m.habitos ? m.habitos[0] : m.clave)} ${m.n ?? "…"}/${m.meta}`).join(" · ");
