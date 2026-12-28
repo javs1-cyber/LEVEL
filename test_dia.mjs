@@ -1,6 +1,14 @@
 // Prueba de la lógica de «Tu día» (dia.js): node test_dia.mjs
 import assert from "node:assert/strict";
-import { tuDia, conectar, medir, avanceTxt, esDomingo, finDeMes, manana, urlSegura } from "./dia.js";
+import { tuDia, conectar, medir, avanceTxt, esDomingo, finDeMes, manana, urlSegura, podcastsHechos } from "./dia.js";
+
+// Roadmap: cuentan los podcasts palomeados de las semanas del semestre, no los pendientes, ni otras áreas, ni meses, ni semanas de antes.
+const pods = { "sem-2026-12-28": { tipo: "semana", desde: "2026-12-28", items: [{ area: "Podcast", done: true }, { area: "Podcast", done: false }, { area: "Libro", done: true }] },
+  "sem-2027-01-04": { tipo: "semana", desde: "2027-01-04", items: [{ area: "Podcast", done: true }] },
+  "sem-2026-11-30": { tipo: "semana", desde: "2026-11-30", items: [{ area: "Podcast", done: true }] },
+  "mes-2027-01": { tipo: "mes", desde: "2027-01-01", items: [{ area: "Podcast", done: true }] } };
+assert.equal(podcastsHechos(pods, "2026-12-01"), 2);
+assert.equal(podcastsHechos(null, "2026-12-01"), 0);
 
 // Links de objetivos (podcasts): solo https limpio.
 assert.equal(urlSegura("https://youtu.be/YdjjKdAgkpk"), "https://youtu.be/YdjjKdAgkpk");

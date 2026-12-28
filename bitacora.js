@@ -7,7 +7,7 @@
 import { getApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, runTransaction, deleteField, collection, query, where, getDocs, documentId } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
-import { manana, fechaDe, vigente as vigenteEn, tuDia, conectar, medir, avanceTxt, urlSegura } from "./dia.js"; // «Tu día»: users/{uid}/dias/{AAAA-MM-DD}
+import { manana, fechaDe, vigente as vigenteEn, tuDia, conectar, medir, avanceTxt, urlSegura, podcastsHechos } from "./dia.js"; // «Tu día»: users/{uid}/dias/{AAAA-MM-DD}
 
 // num: se guarda el número de la opción (1 = la primera), para ver tendencias. multi: lista de textos.
 // Sin lo que ya dice la app (18 dic): el sueño es el hábito «Dormir 8 horas» y los negocios, los objetivos que palomeas en
@@ -168,11 +168,11 @@ async function vistaPodcasts(el) {
 // Un campo por periodo para que Claude cargue semanas futuras sin pisar las casillas de la actual. La vista elige el periodo de hoy.
 // ── Roadmap ──
 async function vistaRoadmap(el) {
-  const [r, lib, pod] = await Promise.all([leer("roadmap"), leer("libros"), leer("podcasts")]);
+  const [r, lib, pod, obj] = await Promise.all([leer("roadmap"), leer("libros"), leer("podcasts"), leer("objetivos")]);
   if (!r.metas) { el.innerHTML = `<p class="bt-sub">Todavía no hay roadmap del semestre. Claude lo carga en «buenas noches».</p>`; return; }
   const hoy = fecha(), total = dias(r.desde, r.hasta) || 1, pasa = Math.min(1, Math.max(0, dias(r.desde, hoy) / total));
   const auto = { libros: (lib.items || []).filter(x => x.estado === "terminado" && x.fin >= r.desde).length,
-                 podcasts: (pod.items || []).filter(x => x.fecha >= r.desde).length };
+                 podcasts: (pod.items || []).filter(x => x.fecha >= r.desde).length + podcastsHechos(obj, r.desde) };
   el.innerHTML = `
     <div class="bt-panel"><span class="bt-legend">${esc(r.fase)} · ${corta(r.desde)} → ${corta(r.hasta)}</span>
       <div class="bt-bar"><i style="width:${pasa * 100}%"></i></div><span class="bt-sub">Va el ${Math.round(pasa * 100)} % del semestre · faltan ${Math.max(0, dias(hoy, r.hasta))} días</span></div>
