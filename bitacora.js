@@ -7,7 +7,7 @@
 import { getApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, runTransaction, deleteField, collection, query, where, getDocs, documentId } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
-import { manana, fechaDe, vigente as vigenteEn, tuDia, conectar, medir, avanceTxt, urlSegura, podcastsEscuchados, llaveObj, marcar } from "./dia.js"; // «Tu día»: users/{uid}/dias/{AAAA-MM-DD}
+import { manana, fechaDe, vigente as vigenteEn, tuDia, conectar, medir, avanceTxt, urlSegura, podcastsEscuchados, siguientePodcast, llaveObj, marcar } from "./dia.js"; // «Tu día»: users/{uid}/dias/{AAAA-MM-DD}
 
 // num: se guarda el número de la opción (1 = la primera), para ver tendencias. multi: lista de textos.
 // Sin lo que ya dice la app (18 dic): el sueño es el hábito «Dormir 8 horas» y los negocios, los objetivos que palomeas en
@@ -147,7 +147,7 @@ async function vistaPodcasts(el) {
   const [pod, obj] = await Promise.all([leer("podcasts"), leer("objetivos")]);
   const items = pod.items || [], { sig, cuando } = turno(items);
   // Los podcasts de la semana (links que manda Javier) van primero: registrarlos con «obj» los cuenta una vez aunque también se palomeen.
-  const sem = vigenteEn(obj, "semana", fecha()), deSem = (sem?.items || []).filter(x => x.area === "Podcast"), toca = deSem.find(x => !x.done);
+  const sem = vigenteEn(obj, "semana", fecha()), deSem = (sem?.items || []).filter(x => x.area === "Podcast"), toca = siguientePodcast(sem, items);
   el.innerHTML = `
     ${toca ? `<div class="bt-panel bt-turno"><span class="bt-legend">Esta semana</span><b>${esc(toca.texto)}</b>${escuchar(toca)}</div>`
       : `<div class="bt-panel bt-turno"><span class="bt-legend">Te toca ${cuando === "hoy" ? "hoy" : "el " + cuando}</span>

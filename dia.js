@@ -60,6 +60,11 @@ export const marcar = (x, done, hoy) => { if (done && !x.done) x.hecho = hoy; if
 //   es el mismo episodio: cuenta una vez, en su fecha más temprana (palomeado o registro), así no suma en dos semestres.
 //   Los demás (rotación u «Otro») suman cada uno.
 export const llaveObj = (pid, x) => pid + "|" + x.area + "|" + x.texto;
+// El podcast de la semana que sigue: ni palomeado ni registrado ya en la pestaña (con su obj).
+export const siguientePodcast = (sem, log) => {
+  const reg = new Set((log || []).map(x => x.obj).filter(Boolean));
+  return (sem?.items || []).find(x => x.area === "Podcast" && !x.done && !reg.has(llaveObj(sem.id, x)));
+};
 export function podcastsEscuchados(obj, log, desde, hasta) {
   const en = f => desde <= f && f <= hasta, primera = new Map();
   const pon = (k, f) => { if (f && !(primera.get(k) <= f)) primera.set(k, f); };

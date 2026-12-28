@@ -1,6 +1,13 @@
 // Prueba de la lógica de «Tu día» (dia.js): node test_dia.mjs
 import assert from "node:assert/strict";
-import { tuDia, conectar, medir, avanceTxt, esDomingo, finDeMes, manana, urlSegura, podcastsEscuchados, marcar } from "./dia.js";
+import { tuDia, conectar, medir, avanceTxt, esDomingo, finDeMes, manana, urlSegura, podcastsEscuchados, siguientePodcast, marcar } from "./dia.js";
+
+// La pestaña recomienda el siguiente podcast de la semana: ni palomeado ni ya registrado.
+const semS = { id: "sem-2026-12-28", items: [{ area: "Podcast", texto: "A", done: false }, { area: "Podcast", texto: "B", done: false }, { area: "Libro", texto: "L", done: false }] };
+assert.equal(siguientePodcast(semS, [])?.texto, "A");
+assert.equal(siguientePodcast(semS, [{ obj: "sem-2026-12-28|Podcast|A" }])?.texto, "B"); // A ya registrado
+assert.equal(siguientePodcast({ ...semS, items: [{ ...semS.items[0], done: true }, semS.items[1]] }, [{ obj: "sem-2026-12-28|Podcast|B" }]), undefined);
+assert.equal(siguientePodcast(null, []), undefined);
 const podcastsHechos = (obj, desde, hasta) => podcastsEscuchados(obj, [], desde, hasta);
 
 // Pestaña Podcasts: los registros sueltos suman (como antes); uno ligado a un podcast de la semana cuenta una vez aunque se palomee.
