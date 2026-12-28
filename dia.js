@@ -57,15 +57,17 @@ export const marcar = (x, done, hoy) => { if (done && !x.done) x.hecho = hoy; if
 // «Podcasts escuchados» del roadmap = episodios distintos entre [desde, hasta]:
 // - podcasts de la semana (área Podcast) palomeados, por su fecha `hecho` (sin ella, el último día de su semana);
 // - registros de la pestaña Podcasts, por su `fecha`. Un registro ligado a un podcast de la semana (`obj` = periodo|área|texto)
-//   es el mismo episodio: cuenta una vez aunque también se palomee. Los demás (rotación u «Otro») suman cada uno.
-// ponytail: si se palomea en un semestre y se registra en el siguiente, cuenta en los dos; guardar una sola fecha si pasa.
+//   es el mismo episodio: cuenta una vez, en su fecha más temprana (palomeado o registro), así no suma en dos semestres.
+//   Los demás (rotación u «Otro») suman cada uno.
 export const llaveObj = (pid, x) => pid + "|" + x.area + "|" + x.texto;
 export function podcastsEscuchados(obj, log, desde, hasta) {
-  const en = f => desde <= f && f <= hasta, ids = new Set();
-  let sueltos = 0;
+  const en = f => desde <= f && f <= hasta, primera = new Map();
+  const pon = (k, f) => { if (f && !(primera.get(k) <= f)) primera.set(k, f); };
   for (const [pid, p] of Object.entries(obj || {})) if (p?.tipo === "semana")
-    for (const x of p.items || []) if (x.area === "Podcast" && x.done && en(x.hecho || p.hasta)) ids.add(llaveObj(pid, x));
-  for (const x of log || []) if (en(x.fecha || "")) { if (x.obj) ids.add(x.obj); else sueltos++; }
-  return ids.size + sueltos;
+    for (const x of p.items || []) if (x.area === "Podcast" && x.done) pon(llaveObj(pid, x), x.hecho || p.hasta);
+  let n = 0;
+  for (const x of log || []) if (x.obj) pon(x.obj, x.fecha); else if (en(x.fecha || "")) n++;
+  for (const f of primera.values()) if (en(f)) n++;
+  return n;
 }
 export const avanceTxt = a => a.ms.map(m => `${m.nombre || (m.habitos ? m.habitos[0] : m.clave)} ${m.n ?? "…"}/${m.meta}`).join(" · ");

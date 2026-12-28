@@ -9,6 +9,11 @@ const log = [{ fecha: "2027-01-01", obj: "sem-2026-12-28|Podcast|MFM — año (v
   { fecha: "2026-12-30", rot: "A" }, { fecha: "2026-11-15", rot: "B" }];
 assert.equal(podcastsEscuchados({}, log.slice(2, 3), "2026-12-01", "2027-05-31"), 1); // como en main: 1 registro = 1
 assert.equal(podcastsEscuchados(semP, log, "2026-12-01", "2027-05-31"), 3); // año (palomeado + registrado) = 1, IA (solo registrado) = 1, A = 1; nov fuera
+// Palomeado el 31 dic y registrado el 1 ene: cuenta una vez, en el semestre del 31 dic (la fecha más temprana).
+const cruce = { "sem-2026-12-28": { tipo: "semana", desde: "2026-12-28", hasta: "2027-01-03", items: [{ area: "Podcast", texto: "x", done: true, hecho: "2026-12-31" }] } };
+const logCruce = [{ fecha: "2027-01-01", obj: "sem-2026-12-28|Podcast|x" }];
+assert.deepEqual([podcastsEscuchados(cruce, logCruce, "2026-06-01", "2026-12-31"), podcastsEscuchados(cruce, logCruce, "2027-01-01", "2027-06-30")], [1, 0]);
+assert.deepEqual([podcastsEscuchados({}, logCruce, "2026-06-01", "2026-12-31"), podcastsEscuchados({}, logCruce, "2027-01-01", "2027-06-30")], [0, 1]); // sin palomear: su registro
 
 // marcar: la fecha se guarda al pasar a hecho (a mano o en automático), no se mueve si ya estaba hecho, y se borra al despalomear.
 const ob = { area: "Podcast", done: false };
