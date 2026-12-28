@@ -2,13 +2,16 @@
 import assert from "node:assert/strict";
 import { tuDia, conectar, medir, avanceTxt, esDomingo, finDeMes, manana, urlSegura, podcastsHechos } from "./dia.js";
 
-// Roadmap: cuentan los podcasts palomeados de las semanas del semestre, no los pendientes, ni otras áreas, ni meses, ni semanas de antes.
-const pods = { "sem-2026-12-28": { tipo: "semana", desde: "2026-12-28", items: [{ area: "Podcast", done: true }, { area: "Podcast", done: false }, { area: "Libro", done: true }] },
-  "sem-2027-01-04": { tipo: "semana", desde: "2027-01-04", items: [{ area: "Podcast", done: true }] },
-  "sem-2026-11-30": { tipo: "semana", desde: "2026-11-30", items: [{ area: "Podcast", done: true }] },
-  "mes-2027-01": { tipo: "mes", desde: "2027-01-01", items: [{ area: "Podcast", done: true }] } };
-assert.equal(podcastsHechos(pods, "2026-12-01"), 2);
-assert.equal(podcastsHechos(null, "2026-12-01"), 0);
+// Roadmap: cuentan los podcasts palomeados por la fecha en que se palomearon; no los pendientes, ni otras áreas, ni meses.
+const pods = { "sem-2026-12-28": { tipo: "semana", desde: "2026-12-28", hasta: "2027-01-03", items: [
+    { area: "Podcast", done: true, hecho: "2026-12-29" }, { area: "Podcast", done: true, hecho: "2027-01-01" },
+    { area: "Podcast", done: false }, { area: "Libro", done: true, hecho: "2027-01-01" }] },
+  "sem-2027-01-04": { tipo: "semana", desde: "2027-01-04", hasta: "2027-01-10", items: [{ area: "Podcast", done: true }] }, // sin hecho: el fin de su semana
+  "mes-2027-01": { tipo: "mes", desde: "2027-01-01", hasta: "2027-01-31", items: [{ area: "Podcast", done: true }] } };
+assert.equal(podcastsHechos(pods, "2026-12-01", "2027-05-31"), 3);
+assert.equal(podcastsHechos(pods, "2027-01-01", "2027-06-30"), 2); // semestre que empieza a media semana: cuenta el del 1 ene, no el del 29 dic
+assert.equal(podcastsHechos(pods, "2026-06-01", "2026-12-31"), 1); // y el del 29 dic cuenta en el semestre anterior, no en los dos
+assert.equal(podcastsHechos(null, "2026-12-01", "2027-05-31"), 0);
 
 // Links de objetivos (podcasts): solo https limpio.
 assert.equal(urlSegura("https://youtu.be/YdjjKdAgkpk"), "https://youtu.be/YdjjKdAgkpk");

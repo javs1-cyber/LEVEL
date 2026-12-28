@@ -168,11 +168,11 @@ async function vistaPodcasts(el) {
 // Un campo por periodo para que Claude cargue semanas futuras sin pisar las casillas de la actual. La vista elige el periodo de hoy.
 // ── Roadmap ──
 async function vistaRoadmap(el) {
-  const [r, lib, pod, obj] = await Promise.all([leer("roadmap"), leer("libros"), leer("podcasts"), leer("objetivos")]);
+  const [r, lib, obj] = await Promise.all([leer("roadmap"), leer("libros"), leer("objetivos")]);
   if (!r.metas) { el.innerHTML = `<p class="bt-sub">Todavía no hay roadmap del semestre. Claude lo carga en «buenas noches».</p>`; return; }
   const hoy = fecha(), total = dias(r.desde, r.hasta) || 1, pasa = Math.min(1, Math.max(0, dias(r.desde, hoy) / total));
   const auto = { libros: (lib.items || []).filter(x => x.estado === "terminado" && x.fin >= r.desde).length,
-                 podcasts: (pod.items || []).filter(x => x.fecha >= r.desde).length + podcastsHechos(obj, r.desde) };
+                 podcasts: podcastsHechos(obj, r.desde, r.hasta) };
   el.innerHTML = `
     <div class="bt-panel"><span class="bt-legend">${esc(r.fase)} · ${corta(r.desde)} → ${corta(r.hasta)}</span>
       <div class="bt-bar"><i style="width:${pasa * 100}%"></i></div><span class="bt-sub">Va el ${Math.round(pasa * 100)} % del semestre · faltan ${Math.max(0, dias(hoy, r.hasta))} días</span></div>
@@ -230,7 +230,7 @@ function marcarObjetivo(b) {
   tdVuelta++;
   return enFila(async () => {
     let hallado = false;
-    await cambiar("objetivos", d => { const x = (d[pid]?.items || []).find(x => x.area === area && x.texto === texto); if (x) { x.done = done; hallado = true; } }, r);
+    await cambiar("objetivos", d => { const x = (d[pid]?.items || []).find(x => x.area === area && x.texto === texto); if (x) { x.done = done; if (done) x.hecho = fecha(); else delete x.hecho; hallado = true; } }, r); // hecho: el roadmap cuenta podcasts por esa fecha
     if (!hallado) aviso("Ese objetivo cambió: aquí está la lista nueva");
   });
 }

@@ -51,8 +51,10 @@ export function medir(x, p, habitos, dias) {
 }
 // Link de un objetivo (p. ej. un podcast): solo https y sin comillas ni espacios, para que no pueda volverse javascript: ni salirse del href.
 export const urlSegura = u => typeof u === "string" && /^https:\/\/[^\s"'<>`]+$/.test(u) ? u : "";
-// Podcasts palomeados en «Tu día» (área Podcast de las semanas desde `desde`); el roadmap los suma a los de la pestaña Podcasts.
-// ponytail: si uno se registra en la pestaña Y se palomea, cuenta doble; no comparten id.
-export const podcastsHechos = (obj, desde) => Object.values(obj || {}).filter(p => p?.tipo === "semana" && p.desde >= desde)
-  .reduce((n, p) => n + (p.items || []).filter(x => x.area === "Podcast" && x.done).length, 0);
+// «Podcasts escuchados» del roadmap = podcasts (área Podcast) palomeados en las semanas, por la fecha en que se palomearon
+// (`hecho`; los palomeados antes de guardarla cuentan el último día de su semana). La pestaña Podcasts ya no suma: ahí se
+// apunta la idea de un episodio que ya se palomeó, y sumarla lo contaría dos veces.
+export const podcastsHechos = (obj, desde, hasta) => Object.values(obj || {}).filter(p => p?.tipo === "semana")
+  .flatMap(p => (p.items || []).filter(x => x.area === "Podcast" && x.done).map(x => x.hecho || p.hasta))
+  .filter(f => desde <= f && f <= hasta).length;
 export const avanceTxt = a => a.ms.map(m => `${m.nombre || (m.habitos ? m.habitos[0] : m.clave)} ${m.n ?? "…"}/${m.meta}`).join(" · ");
