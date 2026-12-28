@@ -59,6 +59,8 @@ export const marcar = (x, done, hoy) => { if (done && !x.done) x.hecho = hoy; if
 // - registros de la pestaña Podcasts, por su `fecha`. Un registro ligado a un podcast de la semana (`obj` = periodo|área|texto)
 //   es el mismo episodio: cuenta una vez, en su fecha más temprana (palomeado o registro), así no suma en dos semestres.
 //   Los demás (rotación u «Otro») suman cada uno.
+//   Sin migración de registros viejos sin obj: al salir esto (2026-12-28) la pestaña tenía 0 registros (leído en Firestore) y los
+//   únicos objetivos Podcast eran los 2 de esa semana, sin palomear; ningún registro viejo puede ser el mismo episodio.
 export const llaveObj = (pid, x) => pid + "|" + x.area + "|" + x.texto;
 // El podcast de la semana que sigue: ni palomeado ni registrado ya en la pestaña (con su obj).
 export const siguientePodcast = (sem, log) => {
