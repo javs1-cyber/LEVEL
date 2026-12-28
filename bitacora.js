@@ -7,7 +7,7 @@
 import { getApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, runTransaction, deleteField, collection, query, where, getDocs, documentId } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
-import { manana, fechaDe, vigente as vigenteEn, tuDia, conectar, medir, avanceTxt } from "./dia.js"; // «Tu día»: users/{uid}/dias/{AAAA-MM-DD}
+import { manana, fechaDe, vigente as vigenteEn, tuDia, conectar, medir, avanceTxt, urlSegura } from "./dia.js"; // «Tu día»: users/{uid}/dias/{AAAA-MM-DD}
 
 // num: se guarda el número de la opción (1 = la primera), para ver tendencias. multi: lista de textos.
 // Sin lo que ya dice la app (18 dic): el sueño es el hábito «Dormir 8 horas» y los negocios, los objetivos que palomeas en
@@ -369,7 +369,7 @@ function pintarContratos() {
     return `<div class="mlog-card${done ? " done" : ""}">
       <div class="mlog-card-header"><span class="lbl mlog-card-type">Contrato ${tipo} · ${esc(x.area)}</span><span class="mlog-card-timer">${done ? "Cumplido" : "vence " + corta(p.hasta)}</span></div>
       <div class="mlog-active-name">${esc(x.nombre || x.texto)}</div>
-      ${x.mision ? `<p class="ct-mision">${esc(x.mision)}</p>` : ""}
+      ${x.mision ? `<p class="ct-mision">${esc(x.mision)}</p>` : ""}${escuchar(x)}
       ${x.nombre ? `<div class="ct-dato">Objetivo: ${esc(x.texto)}</div>` : ""}
       ${a ? `<div class="mlog-progress-bar ct-barra"><div class="mlog-progress-fill" style="width:${Math.round(pct * 100)}%"></div></div><div class="ct-dato">Avance: ${esc(avanceTxt(a))}</div>` : ""}
       <div class="mlog-active-meta">${Number(x.xp) > 0 ? `<span class="mlog-xp-chip">${done ? "" : "+"}${Number(x.xp)} XP${done ? " ganados" : ""}</span>` : ""}${x.rumbo ? `<span class="ct-rumbo">→ ${esc(x.rumbo)}</span>` : ""}</div>
@@ -426,8 +426,10 @@ function pintarFab() {
     <b>${abierto ? "✕" : t.total ? `${t.hechos}/${t.total}` : "Hoy"}</b>`;
 }
 // nota = a qué se conecta (la semana de un objetivo de hoy, el mes de uno de la semana): no se tacha al marcarlo.
+// Un link dentro del <label> no palomea la casilla al tocarlo (contenido interactivo).
+function escuchar(x) { return urlSegura(x.url) ? ` <a class="td-link" href="${esc(x.url)}" target="_blank" rel="noopener">▶ Escuchar</a>` : ""; }
 const casilla = (data, x, etiqueta, nota) => `<label class="bt-panel bt-hito${x.done ? " done" : ""}">
-  <input type="checkbox" ${data}${x.done ? " checked" : ""}><span>${etiqueta ? `<span class="bt-sub">${esc(etiqueta)}</span> ` : ""}${esc(x.texto)}${[nota].flat().filter(Boolean).map(n => `<span class="bt-sub td-nota">${esc(n)}</span>`).join("")}</span></label>`;
+  <input type="checkbox" ${data}${x.done ? " checked" : ""}><span>${etiqueta ? `<span class="bt-sub">${esc(etiqueta)}</span> ` : ""}${esc(x.texto)}${escuchar(x)}${[nota].flat().filter(Boolean).map(n => `<span class="bt-sub td-nota">${esc(n)}</span>`).join("")}</span></label>`;
 function pintarTd() {
   pintarFab(); pintarContratos();
   if (!tdAbierto()) return;
@@ -624,6 +626,7 @@ function montar() {
 #mlogCards .ct-check{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:6px;cursor:pointer}
 #mlogCards .ct-check input{width:20px;height:20px;accent-color:var(--neon,#9d6bff)}
 #td .td-nota{display:inline-block;width:100%;margin-top:2px} /* inline-block: el tachado del objetivo hecho no le llega */
+.td-link{display:inline-block;padding:6px 4px;color:var(--neon,#9d6bff);font-weight:600;text-decoration:none} /* inline-block: tampoco se tacha */
 @media (prefers-reduced-motion:reduce){#tdFab.tdf-pulso,#td{animation:none}#tdFab .tdf-anillo{transition:none}}
 #btAviso{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:960;padding:8px 16px;background:var(--b-ink,#0b0913);color:var(--b-ok,#8fe3cf);opacity:0;transition:opacity .2s ease-out;pointer-events:none}
 #btAviso.on{opacity:1}

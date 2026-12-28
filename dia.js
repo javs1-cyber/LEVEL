@@ -49,4 +49,6 @@ export function medir(x, p, habitos, dias) {
     : dias ? Object.entries(dias).filter(([f]) => en(f)).reduce((s, [, l]) => s + (l || []).filter(o => o.done && o.clave === m.clave && llave(o.area) === k).length, 0) : null }));
   return { ms, listo: !x.manual && ms.every(m => m.n !== null && m.n >= m.meta) };
 }
+// Link de un objetivo (p. ej. un podcast): solo https y sin comillas ni espacios, para que no pueda volverse javascript: ni salirse del href.
+export const urlSegura = u => typeof u === "string" && /^https:\/\/[^\s"'<>`]+$/.test(u) ? u : "";
 export const avanceTxt = a => a.ms.map(m => `${m.nombre || (m.habitos ? m.habitos[0] : m.clave)} ${m.n ?? "…"}/${m.meta}`).join(" · ");

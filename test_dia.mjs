@@ -1,6 +1,11 @@
 // Prueba de la lógica de «Tu día» (dia.js): node test_dia.mjs
 import assert from "node:assert/strict";
-import { tuDia, conectar, medir, avanceTxt, esDomingo, finDeMes, manana } from "./dia.js";
+import { tuDia, conectar, medir, avanceTxt, esDomingo, finDeMes, manana, urlSegura } from "./dia.js";
+
+// Links de objetivos (podcasts): solo https limpio.
+assert.equal(urlSegura("https://youtu.be/YdjjKdAgkpk"), "https://youtu.be/YdjjKdAgkpk");
+for (const u of ["javascript:alert(1)", "http://youtu.be/x", 'https://a.com/" onmouseover="x', "https://a.com/ x", " https://a.com", undefined, 42])
+  assert.equal(urlSegura(u), "", String(u));
 
 const obj = {
   "sem-2026-12-14": { id: "sem-2026-12-14", tipo: "semana", desde: "2026-12-14", hasta: "2026-12-20", items: [{ area: "Polanco", texto: "3 altas", done: false }, { area: "Físico", texto: "handstand", done: true }] },
