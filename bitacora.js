@@ -7,7 +7,7 @@
 import { getApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, runTransaction, deleteField, collection, query, where, getDocs, documentId } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
-import { manana, fechaDe, vigente as vigenteEn, tuDia, conectar, medir, avanceTxt, urlSegura, podcastsHechos, marcar } from "./dia.js"; // «Tu día»: users/{uid}/dias/{AAAA-MM-DD}
+import { manana, fechaDe, vigente as vigenteEn, tuDia, conectar, medir, avanceTxt, urlSegura, podcastsEscuchados, llaveObj, marcar } from "./dia.js"; // «Tu día»: users/{uid}/dias/{AAAA-MM-DD}
 
 // num: se guarda el número de la opción (1 = la primera), para ver tendencias. multi: lista de textos.
 // Sin lo que ya dice la app (18 dic): el sueño es el hábito «Dormir 8 horas» y los negocios, los objetivos que palomeas en
@@ -144,16 +144,19 @@ function turno(items) {
   return { sig, cuando };
 }
 async function vistaPodcasts(el) {
-  const items = (await leer("podcasts")).items || [];
-  const { sig, cuando } = turno(items);
+  const [pod, obj] = await Promise.all([leer("podcasts"), leer("objetivos")]);
+  const items = pod.items || [], { sig, cuando } = turno(items);
+  // Los podcasts de la semana (links que manda Javier) van primero: registrarlos con «obj» los cuenta una vez aunque también se palomeen.
+  const sem = vigenteEn(obj, "semana", fecha()), deSem = (sem?.items || []).filter(x => x.area === "Podcast"), toca = deSem.find(x => !x.done);
   el.innerHTML = `
-    <div class="bt-panel bt-turno"><span class="bt-legend">Te toca ${cuando === "hoy" ? "hoy" : "el " + cuando}</span>
-      <b>${sig.r} · ${sig.area}</b><span class="bt-sub">${sig.pod}</span></div>
+    ${toca ? `<div class="bt-panel bt-turno"><span class="bt-legend">Esta semana</span><b>${esc(toca.texto)}</b>${escuchar(toca)}</div>`
+      : `<div class="bt-panel bt-turno"><span class="bt-legend">Te toca ${cuando === "hoy" ? "hoy" : "el " + cuando}</span>
+      <b>${sig.r} · ${sig.area}</b><span class="bt-sub">${sig.pod}</span></div>`}
     <form id="btPod" class="bt-panel bt-form">
       <span class="bt-legend">Registrar uno que escuchaste</span>
-      <select name="rot">${ROT.map(x => `<option value="${x.r}"${x.r === sig.r ? " selected" : ""}>${x.r} · ${x.area} — ${x.pod}</option>`).join("")}<option value="-">Otro</option></select>
+      <select name="rot">${deSem.map(x => `<option value="o:${esc(llaveObj(sem.id, x))}"${x === toca ? " selected" : ""}>Esta semana · ${esc(x.texto)}</option>`).join("")}${ROT.map(x => `<option value="${x.r}"${!toca && x.r === sig.r ? " selected" : ""}>${x.r} · ${x.area} — ${x.pod}</option>`).join("")}<option value="-">Otro</option></select>
       <input name="podcast" placeholder="Podcast (si es otro)" maxlength="80">
-      <input name="episodio" placeholder="Episodio" required maxlength="160">
+      <input name="episodio" placeholder="${deSem.length ? "Episodio (no hace falta si es de esta semana)" : "Episodio"}" maxlength="160">
       <input name="idea" placeholder="Una idea que vas a aplicar" maxlength="200">
       <button class="bt-cta" type="submit">Guardar</button>
     </form>
@@ -168,11 +171,11 @@ async function vistaPodcasts(el) {
 // Un campo por periodo para que Claude cargue semanas futuras sin pisar las casillas de la actual. La vista elige el periodo de hoy.
 // ── Roadmap ──
 async function vistaRoadmap(el) {
-  const [r, lib, obj] = await Promise.all([leer("roadmap"), leer("libros"), leer("objetivos")]);
+  const [r, lib, pod, obj] = await Promise.all([leer("roadmap"), leer("libros"), leer("podcasts"), leer("objetivos")]);
   if (!r.metas) { el.innerHTML = `<p class="bt-sub">Todavía no hay roadmap del semestre. Claude lo carga en «buenas noches».</p>`; return; }
   const hoy = fecha(), total = dias(r.desde, r.hasta) || 1, pasa = Math.min(1, Math.max(0, dias(r.desde, hoy) / total));
   const auto = { libros: (lib.items || []).filter(x => x.estado === "terminado" && x.fin >= r.desde).length,
-                 podcasts: podcastsHechos(obj, r.desde, r.hasta) };
+                 podcasts: podcastsEscuchados(obj, pod.items, r.desde, r.hasta) };
   el.innerHTML = `
     <div class="bt-panel"><span class="bt-legend">${esc(r.fase)} · ${corta(r.desde)} → ${corta(r.hasta)}</span>
       <div class="bt-bar"><i style="width:${pasa * 100}%"></i></div><span class="bt-sub">Va el ${Math.round(pasa * 100)} % del semestre · faltan ${Math.max(0, dias(hoy, r.hasta))} días</span></div>
@@ -277,10 +280,15 @@ async function onSubmit(e) {
       const i = (d.items || []).find(i => i.id === f.dataset.fin);
       if (i) Object.assign(i, { estado: "terminado", fin: fecha(), idea: v("idea") });
     });
-    else if (f.id === "btPod") await cambiar("podcasts", d => {
-      const r = ROT.find(x => x.r === v("rot"));
-      (d.items = d.items || []).unshift({ id: id(), fecha: fecha(), rot: v("rot"), podcast: v("podcast") || r?.pod || "Otro", episodio: v("episodio"), idea: v("idea") });
-    });
+    else if (f.id === "btPod") {
+      const o = v("rot").startsWith("o:") ? v("rot").slice(2) : ""; // o = periodo|área|texto del podcast de la semana
+      if (!o && !v("episodio")) return aviso("Escribe qué episodio escuchaste");
+      await cambiar("podcasts", d => {
+        const r = ROT.find(x => x.r === v("rot"));
+        (d.items = d.items || []).unshift({ id: id(), fecha: fecha(), rot: o ? "-" : v("rot"), podcast: o ? "Esta semana" : v("podcast") || r?.pod || "Otro",
+          episodio: v("episodio") || o.split("|").slice(2).join("|"), idea: v("idea"), ...(o ? { obj: o } : {}) });
+      });
+    }
     if (f.id !== "btCheck") aviso("Guardado ✓");
     pintar();
   } catch (err) { console.error("Bitácora", err); aviso(err.code === "permission-denied" ? "Faltan las reglas de Firestore" : "No se pudo guardar"); }

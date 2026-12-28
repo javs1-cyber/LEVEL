@@ -1,6 +1,14 @@
 // Prueba de la lógica de «Tu día» (dia.js): node test_dia.mjs
 import assert from "node:assert/strict";
-import { tuDia, conectar, medir, avanceTxt, esDomingo, finDeMes, manana, urlSegura, podcastsHechos, marcar } from "./dia.js";
+import { tuDia, conectar, medir, avanceTxt, esDomingo, finDeMes, manana, urlSegura, podcastsEscuchados, marcar } from "./dia.js";
+const podcastsHechos = (obj, desde, hasta) => podcastsEscuchados(obj, [], desde, hasta);
+
+// Pestaña Podcasts: los registros sueltos suman (como antes); uno ligado a un podcast de la semana cuenta una vez aunque se palomee.
+const semP = { "sem-2026-12-28": { tipo: "semana", desde: "2026-12-28", hasta: "2027-01-03", items: [{ area: "Podcast", texto: "MFM — año (vie)", done: true, hecho: "2027-01-01" }, { area: "Podcast", texto: "MFM — IA (mar)", done: false }] } };
+const log = [{ fecha: "2027-01-01", obj: "sem-2026-12-28|Podcast|MFM — año (vie)" }, { fecha: "2027-01-02", obj: "sem-2026-12-28|Podcast|MFM — IA (mar)" },
+  { fecha: "2026-12-30", rot: "A" }, { fecha: "2026-11-15", rot: "B" }];
+assert.equal(podcastsEscuchados({}, log.slice(2, 3), "2026-12-01", "2027-05-31"), 1); // como en main: 1 registro = 1
+assert.equal(podcastsEscuchados(semP, log, "2026-12-01", "2027-05-31"), 3); // año (palomeado + registrado) = 1, IA (solo registrado) = 1, A = 1; nov fuera
 
 // marcar: la fecha se guarda al pasar a hecho (a mano o en automático), no se mueve si ya estaba hecho, y se borra al despalomear.
 const ob = { area: "Podcast", done: false };
@@ -13,10 +21,10 @@ assert.equal(podcastsHechos({ s: { tipo: "semana", desde: "2026-12-28", hasta: "
 
 // Roadmap: cuentan los podcasts palomeados por la fecha en que se palomearon; no los pendientes, ni otras áreas, ni meses.
 const pods = { "sem-2026-12-28": { tipo: "semana", desde: "2026-12-28", hasta: "2027-01-03", items: [
-    { area: "Podcast", done: true, hecho: "2026-12-29" }, { area: "Podcast", done: true, hecho: "2027-01-01" },
-    { area: "Podcast", done: false }, { area: "Libro", done: true, hecho: "2027-01-01" }] },
-  "sem-2027-01-04": { tipo: "semana", desde: "2027-01-04", hasta: "2027-01-10", items: [{ area: "Podcast", done: true }] }, // sin hecho: el fin de su semana
-  "mes-2027-01": { tipo: "mes", desde: "2027-01-01", hasta: "2027-01-31", items: [{ area: "Podcast", done: true }] } };
+    { area: "Podcast", texto: "a", done: true, hecho: "2026-12-29" }, { area: "Podcast", texto: "b", done: true, hecho: "2027-01-01" },
+    { area: "Podcast", texto: "c", done: false }, { area: "Libro", texto: "d", done: true, hecho: "2027-01-01" }] },
+  "sem-2027-01-04": { tipo: "semana", desde: "2027-01-04", hasta: "2027-01-10", items: [{ area: "Podcast", texto: "e", done: true }] }, // sin hecho: el fin de su semana
+  "mes-2027-01": { tipo: "mes", desde: "2027-01-01", hasta: "2027-01-31", items: [{ area: "Podcast", texto: "f", done: true }] } };
 assert.equal(podcastsHechos(pods, "2026-12-01", "2027-05-31"), 3);
 assert.equal(podcastsHechos(pods, "2027-01-01", "2027-06-30"), 2); // semestre que empieza a media semana: cuenta el del 1 ene, no el del 29 dic
 assert.equal(podcastsHechos(pods, "2026-06-01", "2026-12-31"), 1); // y el del 29 dic cuenta en el semestre anterior, no en los dos
